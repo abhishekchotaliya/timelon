@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Controls } from "../components/Controls";
 import { TimerRing } from "../components/TimerRing";
+import { BACKGROUNDS, backgroundIndex } from "../components/backgrounds";
 import {
   onTick,
   setConfig,
@@ -15,7 +17,7 @@ import { toTimerConfig, useSettings } from "../lib/settings";
 import type { TimerSnapshot } from "../types";
 
 export function TimerView() {
-  const { settings, loaded } = useSettings();
+  const { settings, loaded, update } = useSettings();
   const [snap, setSnap] = useState<TimerSnapshot | null>(null);
 
   // Hydrate + subscribe to tick events (the alert sound is handled at the app
@@ -41,6 +43,13 @@ export function TimerView() {
     settings.autoStartFocus,
   ]);
 
+  // Cycle the animated background; wraps around and persists to settings.
+  const cycleBg = (dir: 1 | -1) => {
+    const cur = backgroundIndex(settings.timerBackground);
+    const next = (cur + dir + BACKGROUNDS.length) % BACKGROUNDS.length;
+    update({ timerBackground: BACKGROUNDS[next].id });
+  };
+
   if (!snap)
     return (
       <div className="flex h-full items-center justify-center text-muted-foreground">
@@ -48,20 +57,46 @@ export function TimerView() {
       </div>
     );
 
+  const bg = BACKGROUNDS[backgroundIndex(settings.timerBackground)];
+
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6">
-      <TimerRing
-        phase={snap.phase}
-        remainingSecs={snap.remainingSecs}
-        plannedSecs={snap.plannedSecs}
-      />
-      <Controls
-        running={snap.running}
-        onStart={() => timerStart().then(setSnap)}
-        onPause={() => timerPause().then(setSnap)}
-        onReset={() => timerReset().then(setSnap)}
-        onSkip={() => timerSkip().then(setSnap)}
-      />
+    <div className="timer-stage flex h-full flex-col items-center justify-center gap-6">
+      {bg.render({ phase: snap.phase })}
+
+      {/* Background switcher — arrows sit at the pane edges, label centered. */}
+      <button
+        type="button"
+        aria-label="Previous background"
+        className="bg-arrow left-1"
+        onClick={() => cycleBg(-1)}
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        aria-label="Next background"
+        className="bg-arrow right-1"
+        onClick={() => cycleBg(1)}
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+
+      <div className="relative z-10 flex flex-col items-center gap-6">
+        <TimerRing
+          phase={snap.phase}
+          remainingSecs={snap.remainingSecs}
+          plannedSecs={snap.plannedSecs}
+        />
+        <Controls
+          running={snap.running}
+          onStart={() => timerStart().then(setSnap)}
+          onPause={() => timerPause().then(setSnap)}
+          onReset={() => timerReset().then(setSnap)}
+          onSkip={() => timerSkip().then(setSnap)}
+        />
+      </div>
+
+      <span className="bg-name">{bg.label}</span>
     </div>
   );
 }

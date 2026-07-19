@@ -6,6 +6,7 @@ import { useSettings, type MenuBarStyle } from "../lib/settings";
 import type { ThemeMode } from "../lib/theme";
 import { cn } from "../lib/utils";
 import { COLOR_SCHEMES, type ColorScheme } from "../lib/colors";
+import { BACKGROUNDS } from "../components/backgrounds";
 import { play, SOUNDS } from "../lib/sounds";
 import { TrayPreview } from "../components/TrayPreview";
 import { Button } from "../components/ui/button";
@@ -77,7 +78,7 @@ function OptionCard({
 }: {
   active: boolean;
   onClick: () => void;
-  preview: ReactNode;
+  preview?: ReactNode;
   label: string;
   desc?: string;
 }) {
@@ -91,7 +92,9 @@ function OptionCard({
         active ? "border-primary ring-1 ring-primary" : "border-input hover:bg-muted",
       )}
     >
-      <div className="flex h-9 items-center justify-center rounded-md bg-muted">{preview}</div>
+      {preview && (
+        <div className="flex h-9 items-center justify-center rounded-md bg-muted">{preview}</div>
+      )}
       <div className="flex items-center gap-2">
         <span
           className={cn(
@@ -239,6 +242,20 @@ export function SettingsView() {
                       ))}
                     </div>
                   }
+                />
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-border" />
+          <div className="space-y-2">
+            <Label>Timer background</Label>
+            <div className="grid grid-cols-3 gap-2.5">
+              {BACKGROUNDS.map((b) => (
+                <OptionCard
+                  key={b.id}
+                  active={settings.timerBackground === b.id}
+                  onClick={() => update({ timerBackground: b.id })}
+                  label={b.label}
                 />
               ))}
             </div>

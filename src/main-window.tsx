@@ -135,7 +135,7 @@ function App() {
         {navItem("stats", "Stats")}
         {navItem("settings", "Settings")}
       </nav>
-      <main className="flex-1 overflow-y-auto overscroll-contain p-7">
+      <main className="relative flex-1 overflow-y-auto overscroll-contain p-7">
         <Suspense fallback={<div className="text-muted-foreground">Loading…</div>}>
           {tab === "timer" ? <TimerView /> : tab === "stats" ? <StatsView /> : <SettingsView />}
         </Suspense>

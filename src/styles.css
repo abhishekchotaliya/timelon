@@ -212,3 +212,183 @@
     transition: none;
   }
 }
+
+/* ---- Timer screen animated backgrounds --------------------------------- */
+/* The stage fills the whole timer pane edge-to-edge (its parent <main> is
+   position:relative), clipping a full-bleed animated layer behind the ring +
+   controls — no inset/padding, no rounded corners. */
+.timer-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Full-bleed backdrop layers (both CSS backgrounds and the WebGL canvas). */
+.timer-bg,
+.timer-bg-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.timer-bg {
+  overflow: hidden;
+}
+
+/* Per-phase tint fed to the CSS backgrounds (shaders resolve their own). */
+.phase-focus {
+  --tint: var(--focus);
+}
+.phase-short_break {
+  --tint: var(--break);
+}
+.phase-long_break {
+  --tint: var(--long-break);
+}
+
+/* Background name label + prev/next arrows. */
+.bg-name {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.timer-stage:hover .bg-name {
+  opacity: 0.85;
+}
+.bg-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  width: 2.25rem;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  opacity: 0;
+  transition: opacity 0.2s ease, color 0.2s ease, transform 0.1s ease;
+}
+.timer-stage:hover .bg-arrow {
+  opacity: 1;
+}
+.bg-arrow:hover {
+  color: var(--foreground);
+}
+.bg-arrow:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+/* Aurora: a few large, slow, blurred blobs in the phase tint. */
+.bg-aurora {
+  background: radial-gradient(
+    120% 120% at 50% 120%,
+    color-mix(in srgb, var(--tint) 10%, transparent),
+    transparent 60%
+  );
+}
+.bg-aurora .blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(48px);
+  opacity: 0.5;
+  background: var(--tint);
+  mix-blend-mode: screen;
+}
+:root[data-theme="light"] .bg-aurora .blob {
+  mix-blend-mode: multiply;
+  opacity: 0.28;
+}
+/* Each blob is hue-rotated off the phase tint so the field reads multi-color. */
+.bg-aurora .b1 {
+  width: 55%;
+  height: 55%;
+  left: -10%;
+  top: -15%;
+  filter: blur(48px) hue-rotate(-45deg);
+  animation: aurora1 18s ease-in-out infinite;
+}
+.bg-aurora .b2 {
+  width: 50%;
+  height: 50%;
+  right: -12%;
+  top: 10%;
+  filter: blur(48px) hue-rotate(55deg);
+  animation: aurora2 22s ease-in-out infinite;
+}
+.bg-aurora .b3 {
+  width: 60%;
+  height: 60%;
+  left: 20%;
+  bottom: -25%;
+  filter: blur(48px) hue-rotate(140deg);
+  animation: aurora3 26s ease-in-out infinite;
+}
+@keyframes aurora1 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(18%, 12%) scale(1.15); }
+}
+@keyframes aurora2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-14%, 16%) scale(0.9); }
+}
+@keyframes aurora3 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-10%, -18%) scale(1.1); }
+}
+
+/* Orbs: several small drifting blurred circles. */
+.bg-orbs {
+  background: radial-gradient(
+    100% 100% at 50% 50%,
+    color-mix(in srgb, var(--tint) 6%, transparent),
+    transparent 70%
+  );
+}
+.bg-orbs .orb {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--tint);
+  filter: blur(14px);
+  opacity: 0.4;
+  mix-blend-mode: screen;
+}
+:root[data-theme="light"] .bg-orbs .orb {
+  mix-blend-mode: multiply;
+  opacity: 0.22;
+}
+.bg-orbs .o0 { width: 90px; height: 90px; left: 12%; top: 20%; filter: blur(14px) hue-rotate(0deg); animation: float 15s ease-in-out infinite; }
+.bg-orbs .o1 { width: 60px; height: 60px; left: 72%; top: 15%; filter: blur(14px) hue-rotate(60deg); animation: float 19s ease-in-out infinite reverse; }
+.bg-orbs .o2 { width: 120px; height: 120px; left: 60%; top: 55%; filter: blur(14px) hue-rotate(-50deg); animation: float 23s ease-in-out infinite; }
+.bg-orbs .o3 { width: 45px; height: 45px; left: 25%; top: 68%; filter: blur(14px) hue-rotate(120deg); animation: float 17s ease-in-out infinite reverse; }
+.bg-orbs .o4 { width: 75px; height: 75px; left: 84%; top: 62%; filter: blur(14px) hue-rotate(-100deg); animation: float 21s ease-in-out infinite; }
+.bg-orbs .o5 { width: 55px; height: 55px; left: 44%; top: 30%; filter: blur(14px) hue-rotate(30deg); animation: float 25s ease-in-out infinite reverse; }
+.bg-orbs .o6 { width: 100px; height: 100px; left: 6%; top: 78%; filter: blur(14px) hue-rotate(180deg); animation: float 20s ease-in-out infinite; }
+@keyframes float {
+  0%, 100% { transform: translate(0, 0); }
+  33% { transform: translate(24px, -18px); }
+  66% { transform: translate(-16px, 20px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-aurora .blob,
+  .bg-orbs .orb {
+    animation: none;
+  }
+}

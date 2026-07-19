@@ -31,6 +31,7 @@ export type Settings = {
   menuBarScale: number; // solid-style pill size, 0.5–2.0 (1 = 100%)
   soundId: string;
   volume: number;
+  timerBackground: string; // animated backdrop id (see components/backgrounds)
 };
 
 // Menu-bar rendering: "default" (native template icon + text) or "solid" (a
@@ -51,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   menuBarScale: 1,
   soundId: "chime",
   volume: 0.7,
+  timerBackground: "aurora",
 };
 
 export function toTimerConfig(s: Settings): TimerConfig {
