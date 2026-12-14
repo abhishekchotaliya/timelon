@@ -1,6 +1,6 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { Clock } from "lucide-react";
+import { BarChart3, Settings2, Timer, type LucideIcon } from "lucide-react";
 
 import {
   onNavigate,
@@ -12,8 +12,11 @@ import {
 } from "./lib/ipc";
 import { SettingsProvider, useApplyTheme, useSettings } from "./lib/settings";
 import { play } from "./lib/sounds";
-import { mmss, renderTrayIcon } from "./lib/trayIcon";
+import { renderTrayIcon } from "./lib/trayIcon";
+import { mmss } from "./lib/timer";
 import type { TimerSnapshot } from "./types";
+import { Logo } from "./components/Logo";
+import { SidebarPanels } from "./components/Sidebar";
 import { TimerView } from "./views/TimerView";
 import { SettingsView } from "./views/SettingsView";
 import { cn } from "./lib/utils";
@@ -110,34 +113,67 @@ function App() {
     };
   }, []);
 
-  const navItem = (id: Tab, label: string) => (
-    <button
-      className={cn(
-        "rounded-xl px-3 py-2 text-left text-sm font-medium transition-all duration-200",
-        tab === id
-          ? "bg-primary text-primary-foreground shadow-md shadow-black/15"
-          : "text-foreground/80 hover:bg-accent hover:text-foreground",
-      )}
-      onClick={() => setTab(id)}
-    >
-      {label}
-    </button>
-  );
+  // One accent pill slides between nav items (measured, so it follows any
+  // layout); it is placed without a transition on first paint.
+  const navRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    const pill = pillRef.current;
+    if (!el || !pill) return;
+    pill.style.transform = `translateY(${el.offsetTop}px)`;
+    pill.style.height = `${el.offsetHeight}px`;
+    if (pill.dataset.ready === "false") {
+      requestAnimationFrame(() => pill.setAttribute("data-ready", "true"));
+    }
+  }, [tab]);
+
+  const navItem = (id: Tab, label: string, Icon: LucideIcon) => {
+    const active = tab === id;
+    return (
+      <button
+        data-tab={id}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "relative z-10 flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium",
+          "transition-[color,transform] duration-200 active:scale-[0.97]",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active ? "text-foreground" : "text-foreground/65 hover:text-foreground",
+        )}
+        onClick={() => setTab(id)}
+      >
+        <Icon
+          className={cn(
+            "h-4 w-4 transition-colors duration-200",
+            active ? "text-primary" : "text-muted-foreground",
+          )}
+          strokeWidth={2.2}
+        />
+        {label}
+      </button>
+    );
+  };
 
   return (
     <div className="flex h-screen bg-background/35">
-      <nav className="flex w-[168px] flex-col gap-1 border-r border-border bg-card p-3 backdrop-blur-2xl">
+      <nav className="flex w-[212px] shrink-0 flex-col overflow-hidden border-r border-border bg-card p-3.5">
         <div className="flex items-center gap-2 px-2.5 pb-4 pt-1.5 text-lg font-bold tracking-tight text-foreground">
-          <Clock className="h-5 w-5" strokeWidth={2.5} />
+          <Logo className="h-[22px] w-[22px] text-primary" />
           Timelon
         </div>
-        {navItem("timer", "Timer")}
-        {navItem("stats", "Stats")}
-        {navItem("settings", "Settings")}
+        <div ref={navRef} className="relative flex flex-col gap-1">
+          <span ref={pillRef} className="nav-pill" data-ready="false" aria-hidden />
+          {navItem("timer", "Timer", Timer)}
+          {navItem("stats", "Stats", BarChart3)}
+          {navItem("settings", "Settings", Settings2)}
+        </div>
+        <SidebarPanels showPlayer={tab !== "timer"} onOpenTimer={() => setTab("timer")} />
       </nav>
-      <main className="flex-1 overflow-y-auto overscroll-contain p-7">
+      <main className="relative flex-1 overflow-y-auto overscroll-contain p-7">
         <Suspense fallback={<div className="text-muted-foreground">Loading…</div>}>
-          {tab === "timer" ? <TimerView /> : tab === "stats" ? <StatsView /> : <SettingsView />}
+          <div key={tab} className="view-enter">
+            {tab === "timer" ? <TimerView /> : tab === "stats" ? <StatsView /> : <SettingsView />}
+          </div>
         </Suspense>
       </main>
     </div>

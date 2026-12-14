@@ -1,85 +1,134 @@
 import { disable, enable } from "@tauri-apps/plugin-autostart";
-import { Monitor, Moon, Sun } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Minus, Monitor, Moon, Play, Plus, Sun } from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { useSettings, type MenuBarStyle } from "../lib/settings";
+import { useSettings, type MenuBarStyle, type Settings } from "../lib/settings";
 import type { ThemeMode } from "../lib/theme";
 import { cn } from "../lib/utils";
 import { COLOR_SCHEMES, type ColorScheme } from "../lib/colors";
-import { play, SOUNDS } from "../lib/sounds";
+import { TIMER_STYLES } from "../components/timer";
+import { TimerStyleThumb } from "../components/timer/Thumb";
+import { play, SOUNDS, stop, usePlayingSound, type Sound } from "../lib/sounds";
 import { TrayPreview } from "../components/TrayPreview";
-import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Label } from "../components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
 import { Slider } from "../components/ui/slider";
 import { Switch } from "../components/ui/switch";
 
-function MinutesField({
-  label,
-  secs,
+// Compact −/value/+ control. Typing still works; the buttons give a tactile
+// step with press feedback instead of the tiny native spinners.
+function Stepper({
+  value,
+  min,
+  max,
   onChange,
+  label,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+  label: string;
+}) {
+  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const btn =
+    "grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-90 disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:h-3.5 [&_svg]:w-3.5";
+  return (
+    <div className="flex h-9 items-center gap-0.5 rounded-full border border-input bg-muted px-1">
+      <button
+        type="button"
+        className={btn}
+        aria-label={`Decrease ${label}`}
+        disabled={value <= min}
+        onClick={() => onChange(clamp(value - 1))}
+      >
+        <Minus />
+      </button>
+      <input
+        type="number"
+        aria-label={label}
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(clamp(Number(e.target.value) || min))}
+        className="w-9 bg-transparent text-center text-sm font-medium tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <button
+        type="button"
+        className={btn}
+        aria-label={`Increase ${label}`}
+        disabled={value >= max}
+        onClick={() => onChange(clamp(value + 1))}
+      >
+        <Plus />
+      </button>
+    </div>
+  );
+}
+
+function StepRow({
+  label,
+  unit,
+  ...p
 }: {
   label: string;
-  secs: number;
-  onChange: (secs: number) => void;
+  unit?: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
 }) {
   return (
     <div className="flex items-center gap-3">
       <Label className="flex-1">{label}</Label>
-      <input
-        type="number"
-        min={1}
-        max={180}
-        value={Math.round(secs / 60)}
-        onChange={(e) => {
-          const mins = Math.max(1, Math.min(180, Number(e.target.value) || 1));
-          onChange(mins * 60);
-        }}
-        className="h-9 w-[70px] rounded-md border border-input bg-muted px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-      />
-      <span className="min-w-9 text-[13px] text-muted-foreground">min</span>
+      <Stepper label={label} {...p} />
+      <span className="min-w-8 text-[13px] text-muted-foreground">{unit}</span>
     </div>
   );
 }
 
+// Whole row is the hit target (label is linked to the switch).
 function ToggleRow({
   label,
+  hint,
   checked,
   onChange,
 }: {
   label: string;
+  hint?: string;
   checked: boolean;
   onChange: (on: boolean) => void;
 }) {
+  const id = useId();
   return (
-    <div className="flex items-center justify-between">
-      <Label>{label}</Label>
-      <Switch checked={checked} onCheckedChange={onChange} />
+    <div className="flex items-center justify-between gap-4">
+      <Label htmlFor={id} className="flex-1 cursor-pointer">
+        {label}
+        {hint && (
+          <span className="mt-0.5 block text-[12px] font-normal text-muted-foreground">{hint}</span>
+        )}
+      </Label>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
 
-// A selectable card with a preview swatch + radio dot. Reused by the menu-bar,
-// theme, and color-scheme pickers in place of dropdowns.
+// A selectable card with a preview + radio dot. Used by the theme, scheme,
+// background and menu-bar pickers.
 function OptionCard({
   active,
   onClick,
   preview,
   label,
   desc,
+  tall,
 }: {
   active: boolean;
   onClick: () => void;
-  preview: ReactNode;
+  preview?: ReactNode;
   label: string;
   desc?: string;
+  tall?: boolean;
 }) {
   return (
     <button
@@ -87,25 +136,122 @@ function OptionCard({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex flex-col gap-2.5 rounded-lg border p-3 text-left transition-colors",
-        active ? "border-primary ring-1 ring-primary" : "border-input hover:bg-muted",
+        "flex flex-col gap-2.5 rounded-xl border p-2.5 text-left",
+        "transition-[border-color,background-color,box-shadow,transform] duration-200 active:scale-[0.97] active:duration-75",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-primary bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] shadow-[0_0_0_1px_var(--primary)]"
+          : "border-input hover:border-[color-mix(in_srgb,var(--foreground)_20%,transparent)] hover:bg-muted",
       )}
     >
-      <div className="flex h-9 items-center justify-center rounded-md bg-muted">{preview}</div>
-      <div className="flex items-center gap-2">
-        <span
+      {preview && (
+        <div
           className={cn(
-            "flex h-4 w-4 items-center justify-center rounded-full border",
-            active ? "border-primary" : "border-input",
+            "flex items-center justify-center overflow-hidden rounded-lg bg-muted",
+            tall ? "h-[60px]" : "h-10",
           )}
         >
-          {active && <span className="h-2 w-2 rounded-full bg-primary" />}
+          {preview}
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-0.5">
+        <span
+          className={cn(
+            "grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors duration-200",
+            active ? "border-primary bg-primary" : "border-input",
+          )}
+        >
+          {active && (
+            <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground animate-in zoom-in-0 duration-200" />
+          )}
         </span>
         <span className="text-sm font-medium">{label}</span>
       </div>
-      {desc && <span className="text-[12px] text-muted-foreground">{desc}</span>}
+      {desc && <span className="px-0.5 text-[12px] leading-snug text-muted-foreground">{desc}</span>}
     </button>
   );
+}
+
+function SchemeSwatch({ scheme }: { scheme: ColorScheme }) {
+  return (
+    <div data-scheme={scheme} className="flex items-center">
+      {(["--focus", "--break", "--long-break"] as const).map((v, i) => (
+        <span
+          key={v}
+          className="relative h-5 w-5 rounded-full ring-2 ring-background"
+          style={{ background: `var(${v})`, marginLeft: i ? -6 : 0, zIndex: 3 - i } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
+
+function SoundCard({
+  sound,
+  active,
+  playing,
+  onPick,
+}: {
+  sound: Sound;
+  active: boolean;
+  playing: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onPick}
+      title={playing ? "Stop" : `Use and preview ${sound.label}`}
+      className={cn(
+        "group flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left",
+        "transition-[border-color,background-color,box-shadow,transform] duration-200 active:scale-[0.97] active:duration-75",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-primary bg-[color-mix(in_srgb,var(--primary)_7%,transparent)] shadow-[0_0_0_1px_var(--primary)]"
+          : "border-input hover:border-[color-mix(in_srgb,var(--foreground)_20%,transparent)] hover:bg-muted",
+      )}
+    >
+      <span
+        className={cn(
+          "grid h-7 w-7 shrink-0 place-items-center rounded-full transition-colors duration-200",
+          active || playing
+            ? "bg-primary text-primary-foreground"
+            : "bg-muted text-muted-foreground group-hover:text-foreground",
+        )}
+      >
+        {playing ? (
+          <span className="eq" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : (
+          <Play className="ml-px h-3 w-3 fill-current" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{sound.label}</span>
+        <span className="block truncate text-[11.5px] text-muted-foreground">{sound.hint}</span>
+      </span>
+      {active && <Check className="h-4 w-4 shrink-0 text-primary animate-in zoom-in-50 duration-200" />}
+    </button>
+  );
+}
+
+// Brief "Saved" confirmation whenever a setting actually changes.
+function useSavedFlash(settings: Settings, loaded: boolean) {
+  const [shown, setShown] = useState(false);
+  const prev = useRef(JSON.stringify(settings));
+  useEffect(() => {
+    const now = JSON.stringify(settings);
+    if (!loaded || now === prev.current) return;
+    prev.current = now;
+    setShown(true);
+    const t = window.setTimeout(() => setShown(false), 1300);
+    return () => window.clearTimeout(t);
+  }, [settings, loaded]);
+  return shown;
 }
 
 // Style choices for the menu-bar picker. Previews are drawn by <TrayPreview>
@@ -122,7 +268,12 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
 ];
 
 export function SettingsView() {
-  const { settings, update } = useSettings();
+  const { settings, loaded, update } = useSettings();
+  const playing = usePlayingSound();
+  const saved = useSavedFlash(settings, loaded);
+
+  // Stop any preview when leaving the page.
+  useEffect(() => () => stop(), []);
 
   const setLaunchAtLogin = async (on: boolean) => {
     update({ launchAtLogin: on });
@@ -134,42 +285,51 @@ export function SettingsView() {
     }
   };
 
+  const pickSound = (id: string) => {
+    if (playing === id) return stop();
+    update({ soundId: id });
+    play(id, settings.volume);
+  };
+
   return (
-    <div className="max-w-[560px] space-y-4">
+    <>
+    <div className="stagger max-w-[580px] space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>Durations</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <MinutesField
+          <StepRow
             label="Focus"
-            secs={settings.focusSecs}
-            onChange={(s) => update({ focusSecs: s })}
+            unit="min"
+            min={1}
+            max={180}
+            value={Math.round(settings.focusSecs / 60)}
+            onChange={(m) => update({ focusSecs: m * 60 })}
           />
-          <MinutesField
+          <StepRow
             label="Short break"
-            secs={settings.shortBreakSecs}
-            onChange={(s) => update({ shortBreakSecs: s })}
+            unit="min"
+            min={1}
+            max={180}
+            value={Math.round(settings.shortBreakSecs / 60)}
+            onChange={(m) => update({ shortBreakSecs: m * 60 })}
           />
-          <MinutesField
+          <StepRow
             label="Long break"
-            secs={settings.longBreakSecs}
-            onChange={(s) => update({ longBreakSecs: s })}
+            unit="min"
+            min={1}
+            max={180}
+            value={Math.round(settings.longBreakSecs / 60)}
+            onChange={(m) => update({ longBreakSecs: m * 60 })}
           />
-          <div className="flex items-center gap-3">
-            <Label className="flex-1">Sessions per long break</Label>
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={settings.sessionsPerLongBreak}
-              onChange={(e) =>
-                update({ sessionsPerLongBreak: Math.max(1, Number(e.target.value) || 1) })
-              }
-              className="h-9 w-[70px] rounded-md border border-input bg-muted px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            <span className="min-w-9" />
-          </div>
+          <StepRow
+            label="Sessions per long break"
+            min={1}
+            max={12}
+            value={settings.sessionsPerLongBreak}
+            onChange={(n) => update({ sessionsPerLongBreak: n })}
+          />
         </CardContent>
       </Card>
 
@@ -200,8 +360,8 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
             <Label>Theme</Label>
             <div className="grid grid-cols-3 gap-2.5">
               {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
@@ -216,7 +376,7 @@ export function SettingsView() {
             </div>
           </div>
           <div className="border-t border-border" />
-          <div className="space-y-2">
+          <div className="space-y-3">
             <Label>Color scheme</Label>
             <div className="grid grid-cols-3 gap-2.5">
               {(Object.keys(COLOR_SCHEMES) as ColorScheme[]).map((k) => (
@@ -225,20 +385,25 @@ export function SettingsView() {
                   active={settings.colorScheme === k}
                   onClick={() => update({ colorScheme: k })}
                   label={COLOR_SCHEMES[k].label}
-                  preview={
-                    <div className="flex gap-1">
-                      {(["focus", "break", "longBreak"] as const).map((c) => (
-                        <span
-                          key={c}
-                          className="h-4 w-4 rounded-full border border-border"
-                          style={{
-                            background:
-                              k === "mono" ? "var(--muted-foreground)" : COLOR_SCHEMES[k][c],
-                          }}
-                        />
-                      ))}
-                    </div>
-                  }
+                  desc={COLOR_SCHEMES[k].desc}
+                  preview={<SchemeSwatch scheme={k} />}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-border" />
+          <div className="space-y-3">
+            <Label>Timer style</Label>
+            <div className="grid grid-cols-4 gap-2.5">
+              {TIMER_STYLES.map((t) => (
+                <OptionCard
+                  key={t.id}
+                  active={settings.timerStyle === t.id}
+                  onClick={() => update({ timerStyle: t.id })}
+                  label={t.label}
+                  desc={t.desc}
+                  tall
+                  preview={<TimerStyleThumb id={t.id} />}
                 />
               ))}
             </div>
@@ -289,28 +454,25 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle>Sound</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3.5">
-          <div className="flex items-center gap-3">
-            <Label className="flex-1">Alert</Label>
-            <Select value={settings.soundId} onValueChange={(v) => update({ soundId: v })}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SOUNDS.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => play(settings.soundId, settings.volume)}
-            >
-              Preview
-            </Button>
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
+            <Label>
+              Alert
+              <span className="ml-2 text-[12px] font-normal text-muted-foreground">
+                Click to choose and hear it.
+              </span>
+            </Label>
+            <div className="grid grid-cols-2 gap-2">
+              {SOUNDS.map((s) => (
+                <SoundCard
+                  key={s.id}
+                  sound={s}
+                  active={settings.soundId === s.id}
+                  playing={playing === s.id}
+                  onPick={() => pickSound(s.id)}
+                />
+              ))}
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <Label className="flex-1">Volume</Label>
@@ -321,13 +483,20 @@ export function SettingsView() {
               step={0.05}
               value={[settings.volume]}
               onValueChange={([v]) => update({ volume: v })}
+              onValueCommit={([v]) => play(settings.soundId, v)}
             />
-            <span className="min-w-9 text-[13px] text-muted-foreground">
+            <span className="min-w-10 text-right text-[13px] tabular-nums text-muted-foreground">
               {Math.round(settings.volume * 100)}%
             </span>
           </div>
         </CardContent>
       </Card>
+
     </div>
+    <div className="toast" data-show={saved} role="status" aria-live="polite">
+      <Check className="h-3.5 w-3.5 text-primary" strokeWidth={3} />
+      Saved
+    </div>
+    </>
   );
 }

@@ -30,10 +30,15 @@ function StatCard({
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between">
-        <div className="text-2xl font-bold tabular-nums">
+        <div className="text-2xl font-semibold tracking-tight tabular-nums">
           <AnimatedNumber value={value} format={format} />
         </div>
-        <Icon className="h-4 w-4" style={{ color }} />
+        <span
+          className="grid h-8 w-8 place-items-center rounded-full"
+          style={{ color, background: `color-mix(in srgb, ${color} 15%, transparent)` }}
+        >
+          <Icon className="h-4 w-4" />
+        </span>
       </div>
       <div className="mt-1 text-[13px] text-muted-foreground">{label}</div>
     </Card>
@@ -42,7 +47,7 @@ function StatCard({
 
 export function StatCards({ totals }: { totals: Totals }) {
   return (
-    <div className="mb-[22px] grid grid-cols-3 gap-3">
+    <div className="stagger mb-[22px] grid grid-cols-3 gap-3">
       <StatCard
         label="Focus"
         value={totals.focusMin}

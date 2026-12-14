@@ -4,59 +4,184 @@
 /* Dark mode is driven by the [data-theme="dark"] attribute set in theme.ts. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Liquid-glass tokens. The window itself is translucent (native macOS vibrancy),
-   so surfaces use semi-transparent fills + backdrop blur to read as frosted glass.
-   --brand is the monochrome brand color (black in light, white in dark). */
+/* ---- Registered properties ------------------------------------------------
+   Registering the phase tints as <color> makes them interpolatable, so a phase
+   change (or a theme / scheme switch) cross-fades the timer face and the
+   stage wash instead of snapping. */
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e6424c;
+}
+@property --tint-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #945dab;
+}
+
+/* ---- Tokens ----------------------------------------------------------------
+   The window is translucent (native macOS vibrancy), so surfaces are semi-
+   transparent fills. Neutrals live in the theme blocks; every hue (phase colors
+   + accent) comes from the color scheme further down. */
 :root {
   color-scheme: light;
-  --brand: #111114;
+  --brand: #18181b;
 
-  --background: #eef0f4;
-  --foreground: #1c1c1e;
-  --card: rgba(255, 255, 255, 0.52);
-  --card-foreground: #1c1c1e;
-  --popover: rgba(250, 250, 252, 0.92);
-  --popover-foreground: #1c1c1e;
-  --primary: var(--brand);
-  --primary-foreground: #ffffff;
-  --secondary: rgba(255, 255, 255, 0.5);
-  --secondary-foreground: #1c1c1e;
-  --muted: rgba(120, 120, 128, 0.12);
-  --muted-foreground: #6b6b70;
-  --accent: rgba(120, 120, 128, 0.16);
-  --accent-foreground: #1c1c1e;
+  --background: #f1f1f4;
+  --foreground: #18181b;
+  --card: rgba(255, 255, 255, 0.6);
+  --card-foreground: #18181b;
+  --popover: rgba(250, 250, 252, 0.94);
+  --popover-foreground: #18181b;
+  --secondary: rgba(255, 255, 255, 0.55);
+  --secondary-foreground: #18181b;
+  --muted: rgba(118, 118, 128, 0.1);
+  --muted-foreground: #66666f;
+  --accent: rgba(118, 118, 128, 0.14);
+  --accent-foreground: #18181b;
   --destructive: #e5484d;
-  --border: rgba(0, 0, 0, 0.08);
-  --input: rgba(120, 120, 128, 0.18);
-  --ring: var(--brand);
+  --border: rgba(24, 24, 27, 0.08);
+  --input: rgba(118, 118, 128, 0.18);
+  --ring: var(--primary);
   --radius: 1rem;
-  --glass-blur: 24px;
 
-  /* Phase colors (overridden at runtime by the color scheme). */
-  --focus: #2f9e44;
-  --break: #f2b705;
-  --long-break: #e8590c;
+  /* Fallback scheme (Original, light) until data-scheme is applied. */
+  --focus: #e6424c;
+  --break: #e89629;
+  --long-break: #945dab;
+  --primary: #cc323e;
+  --primary-foreground: #ffffff;
+  --tint: var(--focus);
+  --tint-2: var(--long-break);
+
+  /* Motion. Short, decelerating, physically plausible. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1); /* expo-out: fast settle, no overshoot */
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --brand: #f5f5f7;
-  --primary-foreground: #1c1c1e;
+  --brand: #f4f4f5;
 
-  --background: #1c1c1e;
-  --foreground: #f5f5f7;
-  --card: rgba(58, 58, 62, 0.38);
-  --card-foreground: #f5f5f7;
-  --popover: rgba(40, 40, 44, 0.94);
-  --popover-foreground: #f5f5f7;
-  --secondary: rgba(255, 255, 255, 0.09);
-  --secondary-foreground: #f5f5f7;
-  --muted: rgba(255, 255, 255, 0.1);
-  --muted-foreground: #a1a1a8;
-  --accent: rgba(255, 255, 255, 0.12);
-  --accent-foreground: #f5f5f7;
-  --border: rgba(255, 255, 255, 0.12);
-  --input: rgba(255, 255, 255, 0.14);
+  --background: #18181b;
+  --foreground: #f4f4f5;
+  --card: rgba(62, 62, 70, 0.34);
+  --card-foreground: #f4f4f5;
+  --popover: rgba(38, 38, 43, 0.96);
+  --popover-foreground: #f4f4f5;
+  --secondary: rgba(255, 255, 255, 0.08);
+  --secondary-foreground: #f4f4f5;
+  --muted: rgba(255, 255, 255, 0.08);
+  --muted-foreground: #a1a1aa;
+  --accent: rgba(255, 255, 255, 0.11);
+  --accent-foreground: #f4f4f5;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.13);
+}
+
+/* ---- Color schemes ---------------------------------------------------------
+   Generated in OKLCH: each role shares lightness + chroma across schemes, so
+   swapping schemes changes hue, not weight. Dark variants are lifted for glow
+   on dark glass. `--primary` is the accent, contrast-checked against its
+   foreground (≥ 4.5:1). Any element may carry data-scheme (the settings
+   swatches do), so previews always show the real theme variant.
+   "Original" is the app icon's palette: its coral → amber arc for focus and
+   short break, plus a dusk plum (the icon's charcoal leans violet) for the
+   long break so all three stay distinct in charts. */
+[data-scheme="original"] {
+  --focus: #e6424c;
+  --break: #e89629;
+  --long-break: #945dab;
+  --primary: #cc323e;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="ember"] {
+  --focus: #d9553f;
+  --break: #5db384;
+  --long-break: #5890cd;
+  --primary: #b9402c;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="lagoon"] {
+  --focus: #0395b7;
+  --break: #4db39e;
+  --long-break: #8e7ecf;
+  --primary: #007b98;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="grove"] {
+  --focus: #479b57;
+  --break: #c6952c;
+  --long-break: #cd6f49;
+  --primary: #2c8240;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="dusk"] {
+  --focus: #8374da;
+  --break: #db7aa7;
+  --long-break: #bf7a35;
+  --primary: #6d5cbf;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="mono"] {
+  --focus: #1f1f23;
+  --break: #6e6e76;
+  --long-break: #a9a9b1;
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+}
+
+[data-theme="dark"][data-scheme="original"],
+[data-theme="dark"] [data-scheme="original"] {
+  --focus: #fb575d;
+  --break: #feb345;
+  --long-break: #c087d9;
+  --primary: #fd736a;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="ember"],
+[data-theme="dark"] [data-scheme="ember"] {
+  --focus: #fe8169;
+  --break: #7dd3a3;
+  --long-break: #79b2f2;
+  --primary: #ff927c;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="lagoon"],
+[data-theme="dark"] [data-scheme="lagoon"] {
+  --focus: #25bce5;
+  --break: #6fd3be;
+  --long-break: #b09ff4;
+  --primary: #35c6ef;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="grove"],
+[data-theme="dark"] [data-scheme="grove"] {
+  --focus: #6dc17b;
+  --break: #e7b551;
+  --long-break: #f2916a;
+  --primary: #77cb84;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="dusk"],
+[data-theme="dark"] [data-scheme="dusk"] {
+  --focus: #a79bff;
+  --break: #fd9ac6;
+  --long-break: #e49c59;
+  --primary: #b0a7ff;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="mono"],
+[data-theme="dark"] [data-scheme="mono"] {
+  --focus: #f4f4f5;
+  --break: #a1a1aa;
+  --long-break: #63636b;
+  --primary: #f4f4f5;
+  --primary-foreground: #18181b;
 }
 
 @theme inline {
@@ -108,22 +233,28 @@
     @apply text-foreground font-sans antialiased;
     overflow: hidden;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+  }
 }
 
-/* Frosted-glass surface used by cards, the sidebar, popovers, etc. */
-.glass {
-  background: var(--card);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  border: 1px solid var(--border);
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.25) inset,
-    0 10px 30px -12px rgba(0, 0, 0, 0.35);
-}
-:root[data-theme="dark"] .glass {
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
-    0 12px 34px -12px rgba(0, 0, 0, 0.6);
+/* ---- Surfaces ----------------------------------------------------------------
+   Cards sit on flat translucent panes, so they skip backdrop-filter: a blur
+   there would cost a GPU pass per card for no visible change. */
+@layer components {
+  .glass {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.4) inset,
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 10px 28px -16px rgba(0, 0, 0, 0.28);
+  }
+  :root[data-theme="dark"] .glass {
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+      0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  }
 }
 
 /* Slim, unobtrusive scrollbar. */
@@ -132,8 +263,7 @@
   height: 9px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--muted-foreground);
-  opacity: 0.3;
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
   border-radius: 9999px;
   border: 3px solid transparent;
   background-clip: content-box;
@@ -142,35 +272,468 @@
   background: transparent;
 }
 
-/* Timer ring: gradient stroke + soft glow. */
-.ring-bg {
-  stroke: var(--muted);
+/* ---- View transitions ------------------------------------------------------
+   Opacity-only on the view wrapper (a transform there would become the
+   containing block for the full-bleed timer stage); sections rise in with a
+   short stagger. `backwards` fill so no transform lingers after the run. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+  }
 }
-.ring-fg {
-  stroke: url(#ringGrad);
-  transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  /* currentColor is set per phase on the <svg> (see TimerRing). */
-  filter: drop-shadow(0 0 7px color-mix(in srgb, currentColor 55%, transparent));
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
-.ring-time {
-  fill: var(--foreground);
-  font-size: 34px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+.view-enter {
+  animation: view-in 220ms ease-out;
 }
-.ring-phase {
-  fill: var(--muted-foreground);
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+.stagger > * {
+  animation: rise var(--dur-slow) var(--ease-out) backwards;
+}
+.stagger > :nth-child(2) { animation-delay: 35ms; }
+.stagger > :nth-child(3) { animation-delay: 70ms; }
+.stagger > :nth-child(4) { animation-delay: 105ms; }
+.stagger > :nth-child(5) { animation-delay: 140ms; }
+.stagger > :nth-child(6) { animation-delay: 175ms; }
+.stagger > :nth-child(n + 7) { animation-delay: 210ms; }
+/* A nested stagger group animates its own children, not itself as well. */
+.stagger > .stagger {
+  animation: none;
 }
 
-/* Odometer / suitcase-lock number roll. Each digit is a vertical column of
-   0–9; a translateY slides the column so the target digit rests at top,
-   rolling smoothly through the intermediate digits. Edges fade for a subtle
-   motion feel. Static chars (unit letters, '.', '%') share the same box so the
-   whole value stays baseline-aligned. */
+/* ---- Sidebar ----------------------------------------------------------------- */
+.nav-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
+  transition:
+    transform 380ms var(--ease-out),
+    height 380ms var(--ease-out);
+  pointer-events: none;
+}
+.nav-pill[data-ready="false"] {
+  transition: none;
+}
+.side-eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+/* Long-break cycle: one dot per focus session. */
+.cycle-dot {
+  height: 8px;
+  flex: 1;
+  max-width: 22px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--focus) 16%, color-mix(in srgb, var(--foreground) 8%, transparent));
+  transition: background-color 400ms var(--ease-out);
+}
+.cycle-dot[data-on="true"] {
+  background: var(--focus);
+}
+/* Last 7 days: bars grow from the baseline (transform only). */
+.week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  height: 58px;
+}
+.week-col {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  row-gap: 5px;
+  min-width: 0;
+}
+/* Track behind each bar; the bar shares its cell. */
+.week-col::before {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.week-bar {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--focus) 50%, transparent);
+  transform-origin: bottom;
+  transition: transform 600ms var(--ease-out);
+}
+.week-bar[data-today="true"] {
+  background: var(--focus);
+}
+.week-day {
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.week-day[data-today="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* The sidebar never scrolls: at the window's minimum height everything fits,
+   and if text scaling ever pushes it over, the chart drops out first. */
+@media (max-height: 540px) {
+  .side-week {
+    display: none;
+  }
+}
+/* Mini player: slides open (grid rows 0fr → 1fr) on non-timer tabs. */
+.mini-player-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 360ms var(--ease-out),
+    opacity 240ms ease;
+}
+.mini-player-wrap[data-show="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mini-player {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 10px 12px 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--tint) 7%, var(--background));
+  transition: --tint 900ms var(--ease-in-out);
+}
+.mini-player[data-phase="focus"] {
+  --tint: var(--focus);
+}
+.mini-player[data-phase="short_break"] {
+  --tint: var(--break);
+}
+.mini-player[data-phase="long_break"] {
+  --tint: var(--long-break);
+}
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--tint);
+}
+.mini-dot[data-running="true"] {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.mini-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--primary) 60%, transparent);
+  transition: transform 120ms var(--ease-snap);
+}
+.mini-toggle:active {
+  transform: scale(0.9);
+}
+.mini-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.mini-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--tint);
+  transform-origin: left;
+}
+
+/* ---- Segmented control (Tabs) — one sliding thumb under the triggers. ---- */
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--primary) 55%, transparent);
+  transition:
+    transform 340ms var(--ease-out),
+    width 340ms var(--ease-out);
+  pointer-events: none;
+}
+.seg-thumb[data-ready="false"] {
+  transition: none;
+}
+
+/* ---- Timer faces -----------------------------------------------------------
+   All faces paint in the stage's animated --tint (currentColor on the face),
+   so a phase or scheme change cross-fades every style the same way. Nothing
+   here loops: faces only repaint when the engine ticks. */
+.timer-face {
+  color: var(--tint);
+  overflow: visible;
+}
+.face-track {
+  stroke: color-mix(
+    in srgb,
+    var(--tint) 20%,
+    color-mix(in srgb, var(--foreground) 10%, transparent)
+  );
+}
+.face-arc {
+  transition: opacity var(--dur-base) ease;
+}
+/* Only big jumps (start / reset / skip / phase change) animate; see useGlide. */
+.face-arc[data-animate="true"] {
+  transition:
+    stroke-dashoffset 700ms var(--ease-out),
+    opacity var(--dur-base) ease;
+}
+.face-glow {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent));
+}
+.face-time {
+  fill: var(--foreground);
+  font-size: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  transition: opacity var(--dur-base) ease;
+}
+.face-time-sm {
+  font-size: 25px;
+  letter-spacing: -0.02em;
+}
+.face-label {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.face-label-sm {
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+}
+.timer-face[data-paused="true"] .face-time,
+.timer-face[data-paused="true"] .digits-time {
+  opacity: 0.55;
+}
+.timer-face[data-paused="true"] .face-arc,
+.timer-face[data-paused="true"] .digits-bar {
+  opacity: 0.65;
+}
+/* One-shot ripple when a phase ends. */
+.face-pulse {
+  fill: none;
+  stroke: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-pulse 1200ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes face-pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+/* Switching styles: the new face settles in. */
+.face-swap {
+  animation: face-swap 380ms var(--ease-out);
+}
+@keyframes face-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Dial */
+.dial-tick {
+  stroke: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+.dial-tick-major {
+  stroke: color-mix(in srgb, var(--foreground) 42%, transparent);
+}
+.dial-plate {
+  fill: color-mix(in srgb, var(--tint) 9%, transparent);
+}
+.dial-hand {
+  stroke: var(--foreground);
+  stroke-opacity: 0.8;
+  /* transform-origin (the dial center) is set inline from FACE_SIZE. */
+  transform-box: view-box;
+}
+.dial-hand[data-animate="true"] {
+  transition: transform 700ms var(--ease-out);
+}
+.dial-hub {
+  /* Solid (the card token is translucent and would show the hand through). */
+  fill: color-mix(in srgb, var(--tint) 8%, var(--background));
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.18));
+}
+
+/* Blocks: the block in progress fades as its minute drains. */
+.segment {
+  transition: opacity 450ms ease;
+}
+
+/* Digits */
+.digits-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-width: 248px;
+}
+.digits-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tint) 72%, var(--foreground));
+  background: color-mix(in srgb, var(--tint) 13%, transparent);
+}
+.digits-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--tint);
+}
+.timer-stage[data-running="true"] .digits-dot {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+.digits-time {
+  display: flex;
+  align-items: center;
+  font-size: 84px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  transition: opacity var(--dur-base) ease;
+}
+.digits-cell {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.04em 0;
+}
+.digits-in {
+  display: inline-block;
+  animation: digit-in 300ms var(--ease-out);
+}
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35em);
+  }
+}
+.digits-sep {
+  margin: 0 0.02em;
+  opacity: 0.35;
+  transform: translateY(-0.05em);
+}
+.face-pop {
+  animation: face-pop 600ms var(--ease-out);
+}
+@keyframes face-pop {
+  from {
+    opacity: 0.3;
+    transform: scale(0.94);
+  }
+}
+.digits-bar {
+  width: 210px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(
+    in srgb,
+    var(--tint) 20%,
+    color-mix(in srgb, var(--foreground) 10%, transparent)
+  );
+  transition: opacity var(--dur-base) ease;
+}
+.digits-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--tint);
+  transform-origin: left;
+}
+.digits-bar > span[data-animate="true"] {
+  transition: transform 700ms var(--ease-out);
+}
+
+/* ---- Control feedback ------------------------------------------------------- */
+.icon-swap {
+  position: relative;
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+}
+.icon-swap > svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 320ms var(--ease-snap),
+    opacity 160ms ease;
+}
+.icon-swap > svg[data-shown="false"] {
+  opacity: 0;
+  transform: scale(0.4) rotate(-90deg);
+}
+.spin-ccw {
+  animation: spin-ccw 560ms var(--ease-out);
+}
+@keyframes spin-ccw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+.nudge-right {
+  animation: nudge-right 420ms var(--ease-out);
+}
+@keyframes nudge-right {
+  35% {
+    transform: translateX(4px);
+  }
+}
+
+/* ---- Odometer ----------------------------------------------------------------
+   Each digit is a vertical column of 0–9; translateY slides the target digit
+   into view, rolling through the intermediates. No will-change: a permanent
+   layer per digit cost memory for an animation that only runs on change. */
 .odo {
   display: inline-flex;
   align-items: flex-end;
@@ -198,8 +761,7 @@
 .odo-col {
   display: flex;
   flex-direction: column;
-  transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  transition: transform 600ms var(--ease-out);
 }
 .odo-cell {
   height: 1em;
@@ -207,8 +769,197 @@
   text-align: center;
 }
 
+/* ---- Sound picker: tiny equalizer while a tone plays --------------------- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.eq > span {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eq 820ms ease-in-out infinite;
+}
+.eq > span:nth-child(2) {
+  animation-delay: -280ms;
+}
+.eq > span:nth-child(3) {
+  animation-delay: -540ms;
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* ---- "Saved" toast ---------------------------------------------------------- */
+.toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-out);
+  pointer-events: none;
+}
+.toast[data-show="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Timer stage ------------------------------------------------------------
+   The stage fills the whole timer pane edge-to-edge (its parent <main> is
+   position:relative). Phase → tint mapping lives here; the registered
+   properties cross-fade on change. A single static radial wash in the phase
+   color replaces the old animated backdrops: it costs one paint per phase. */
+.timer-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    --tint 900ms var(--ease-in-out),
+    --tint-2 900ms var(--ease-in-out);
+}
+.timer-stage[data-phase="focus"] {
+  --tint: var(--focus);
+  --tint-2: var(--long-break);
+}
+.timer-stage[data-phase="short_break"] {
+  --tint: var(--break);
+  --tint-2: var(--focus);
+}
+.timer-stage[data-phase="long_break"] {
+  --tint: var(--long-break);
+  --tint-2: var(--break);
+}
+.phase-tinted::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(55% 50% at 50% 40%, color-mix(in srgb, var(--tint) 11%, transparent), transparent 72%),
+    radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--tint-2) 6%, transparent), transparent 70%);
+}
+:root[data-theme="dark"] .phase-tinted::before {
+  background:
+    radial-gradient(55% 50% at 50% 40%, color-mix(in srgb, var(--tint) 14%, transparent), transparent 72%),
+    radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--tint-2) 8%, transparent), transparent 70%);
+}
+
+/* Style name label + prev/next arrows (shown on hover / after a switch). */
+.style-name {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  transform: translate(-50%, 4px);
+  z-index: 10;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition:
+    opacity 0.25s ease,
+    transform 0.3s var(--ease-out);
+  pointer-events: none;
+}
+.timer-stage:hover .style-name,
+.style-name[data-show="true"] {
+  opacity: 0.9;
+  transform: translate(-50%, 0);
+}
+.style-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  width: 2.25rem;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  opacity: 0;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.25s var(--ease-snap);
+}
+.timer-stage:hover .style-arrow,
+.style-arrow:focus-visible {
+  opacity: 1;
+}
+.style-arrow:hover {
+  color: var(--foreground);
+  background: var(--secondary);
+}
+.style-arrow:active {
+  transform: translateY(-50%) scale(0.88);
+  transition-duration: 80ms;
+}
+.style-arrow:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- Reduced motion -------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .odo-col {
+  .odo-col,
+  .face-arc[data-animate="true"],
+  .dial-hand[data-animate="true"],
+  .digits-bar > span[data-animate="true"],
+  .segment,
+  .nav-pill,
+  .seg-thumb,
+  .cycle-dot,
+  .week-bar,
+  .mini-player-wrap,
+  .icon-swap > svg {
+    transition: none;
+  }
+  .view-enter,
+  .stagger > *,
+  .face-swap,
+  .face-pulse,
+  .face-pop,
+  .digits-in,
+  .digits-dot,
+  .mini-dot,
+  .spin-ccw,
+  .nudge-right,
+  .eq > span {
+    animation: none !important;
+  }
+  .timer-stage {
     transition: none;
   }
 }
