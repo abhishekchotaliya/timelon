@@ -4,59 +4,190 @@
 /* Dark mode is driven by the [data-theme="dark"] attribute set in theme.ts. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Liquid-glass tokens. The window itself is translucent (native macOS vibrancy),
-   so surfaces use semi-transparent fills + backdrop blur to read as frosted glass.
-   --brand is the monochrome brand color (black in light, white in dark). */
+/* ---- Registered properties ------------------------------------------------
+   Registering the phase tints as <color> makes them interpolatable, so a phase
+   change (or a theme / scheme switch) cross-fades the ring, glow and animated
+   backgrounds instead of snapping. */
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e6424c;
+}
+@property --tint-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #945dab;
+}
+@property --tint-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e89629;
+}
+
+/* ---- Tokens ----------------------------------------------------------------
+   The window is translucent (native macOS vibrancy), so surfaces are semi-
+   transparent fills. Neutrals live in the theme blocks; every hue (phase colors
+   + accent) comes from the color scheme further down. */
 :root {
   color-scheme: light;
-  --brand: #111114;
+  --brand: #18181b;
 
-  --background: #eef0f4;
-  --foreground: #1c1c1e;
-  --card: rgba(255, 255, 255, 0.52);
-  --card-foreground: #1c1c1e;
-  --popover: rgba(250, 250, 252, 0.92);
-  --popover-foreground: #1c1c1e;
-  --primary: var(--brand);
-  --primary-foreground: #ffffff;
-  --secondary: rgba(255, 255, 255, 0.5);
-  --secondary-foreground: #1c1c1e;
-  --muted: rgba(120, 120, 128, 0.12);
-  --muted-foreground: #6b6b70;
-  --accent: rgba(120, 120, 128, 0.16);
-  --accent-foreground: #1c1c1e;
+  --background: #f1f1f4;
+  --foreground: #18181b;
+  --card: rgba(255, 255, 255, 0.6);
+  --card-foreground: #18181b;
+  --popover: rgba(250, 250, 252, 0.94);
+  --popover-foreground: #18181b;
+  --secondary: rgba(255, 255, 255, 0.55);
+  --secondary-foreground: #18181b;
+  --muted: rgba(118, 118, 128, 0.1);
+  --muted-foreground: #66666f;
+  --accent: rgba(118, 118, 128, 0.14);
+  --accent-foreground: #18181b;
   --destructive: #e5484d;
-  --border: rgba(0, 0, 0, 0.08);
-  --input: rgba(120, 120, 128, 0.18);
-  --ring: var(--brand);
+  --border: rgba(24, 24, 27, 0.08);
+  --input: rgba(118, 118, 128, 0.18);
+  --ring: var(--primary);
   --radius: 1rem;
-  --glass-blur: 24px;
 
-  /* Phase colors (overridden at runtime by the color scheme). */
-  --focus: #2f9e44;
-  --break: #f2b705;
-  --long-break: #e8590c;
+  /* Fallback scheme (Original, light) until data-scheme is applied. */
+  --focus: #e6424c;
+  --break: #e89629;
+  --long-break: #945dab;
+  --primary: #cc323e;
+  --primary-foreground: #ffffff;
+  --tint: var(--focus);
+  --tint-2: var(--long-break);
+  --tint-3: var(--break);
+
+  /* Motion. Short, decelerating, physically plausible. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1); /* expo-out: fast settle, no overshoot */
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --brand: #f5f5f7;
-  --primary-foreground: #1c1c1e;
+  --brand: #f4f4f5;
 
-  --background: #1c1c1e;
-  --foreground: #f5f5f7;
-  --card: rgba(58, 58, 62, 0.38);
-  --card-foreground: #f5f5f7;
-  --popover: rgba(40, 40, 44, 0.94);
-  --popover-foreground: #f5f5f7;
-  --secondary: rgba(255, 255, 255, 0.09);
-  --secondary-foreground: #f5f5f7;
-  --muted: rgba(255, 255, 255, 0.1);
-  --muted-foreground: #a1a1a8;
-  --accent: rgba(255, 255, 255, 0.12);
-  --accent-foreground: #f5f5f7;
-  --border: rgba(255, 255, 255, 0.12);
-  --input: rgba(255, 255, 255, 0.14);
+  --background: #18181b;
+  --foreground: #f4f4f5;
+  --card: rgba(62, 62, 70, 0.34);
+  --card-foreground: #f4f4f5;
+  --popover: rgba(38, 38, 43, 0.96);
+  --popover-foreground: #f4f4f5;
+  --secondary: rgba(255, 255, 255, 0.08);
+  --secondary-foreground: #f4f4f5;
+  --muted: rgba(255, 255, 255, 0.08);
+  --muted-foreground: #a1a1aa;
+  --accent: rgba(255, 255, 255, 0.11);
+  --accent-foreground: #f4f4f5;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.13);
+}
+
+/* ---- Color schemes ---------------------------------------------------------
+   Generated in OKLCH: each role shares lightness + chroma across schemes, so
+   swapping schemes changes hue, not weight. Dark variants are lifted for glow
+   on dark glass. `--primary` is the accent, contrast-checked against its
+   foreground (≥ 4.5:1). Any element may carry data-scheme (the settings
+   swatches do), so previews always show the real theme variant.
+   "Original" is the app icon's palette: its coral → amber arc for focus and
+   short break, plus a dusk plum (the icon's charcoal leans violet) for the
+   long break so all three stay distinct in charts. */
+[data-scheme="original"] {
+  --focus: #e6424c;
+  --break: #e89629;
+  --long-break: #945dab;
+  --primary: #cc323e;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="ember"] {
+  --focus: #d9553f;
+  --break: #5db384;
+  --long-break: #5890cd;
+  --primary: #b9402c;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="lagoon"] {
+  --focus: #0395b7;
+  --break: #4db39e;
+  --long-break: #8e7ecf;
+  --primary: #007b98;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="grove"] {
+  --focus: #479b57;
+  --break: #c6952c;
+  --long-break: #cd6f49;
+  --primary: #2c8240;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="dusk"] {
+  --focus: #8374da;
+  --break: #db7aa7;
+  --long-break: #bf7a35;
+  --primary: #6d5cbf;
+  --primary-foreground: #ffffff;
+}
+[data-scheme="mono"] {
+  --focus: #1f1f23;
+  --break: #6e6e76;
+  --long-break: #a9a9b1;
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+}
+
+[data-theme="dark"][data-scheme="original"],
+[data-theme="dark"] [data-scheme="original"] {
+  --focus: #fb575d;
+  --break: #feb345;
+  --long-break: #c087d9;
+  --primary: #fd736a;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="ember"],
+[data-theme="dark"] [data-scheme="ember"] {
+  --focus: #fe8169;
+  --break: #7dd3a3;
+  --long-break: #79b2f2;
+  --primary: #ff927c;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="lagoon"],
+[data-theme="dark"] [data-scheme="lagoon"] {
+  --focus: #25bce5;
+  --break: #6fd3be;
+  --long-break: #b09ff4;
+  --primary: #35c6ef;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="grove"],
+[data-theme="dark"] [data-scheme="grove"] {
+  --focus: #6dc17b;
+  --break: #e7b551;
+  --long-break: #f2916a;
+  --primary: #77cb84;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="dusk"],
+[data-theme="dark"] [data-scheme="dusk"] {
+  --focus: #a79bff;
+  --break: #fd9ac6;
+  --long-break: #e49c59;
+  --primary: #b0a7ff;
+  --primary-foreground: #161616;
+}
+[data-theme="dark"][data-scheme="mono"],
+[data-theme="dark"] [data-scheme="mono"] {
+  --focus: #f4f4f5;
+  --break: #a1a1aa;
+  --long-break: #63636b;
+  --primary: #f4f4f5;
+  --primary-foreground: #18181b;
 }
 
 @theme inline {
@@ -108,22 +239,33 @@
     @apply text-foreground font-sans antialiased;
     overflow: hidden;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+  }
 }
 
-/* Frosted-glass surface used by cards, the sidebar, popovers, etc. */
-.glass {
-  background: var(--card);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  border: 1px solid var(--border);
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.25) inset,
-    0 10px 30px -12px rgba(0, 0, 0, 0.35);
-}
-:root[data-theme="dark"] .glass {
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
-    0 12px 34px -12px rgba(0, 0, 0, 0.6);
+/* ---- Surfaces ----------------------------------------------------------------
+   Cards sit on a flat translucent pane, so a backdrop blur there would cost a
+   GPU pass per card for no visible change. Blur is reserved for glass that
+   floats over the animated timer backdrop. */
+@layer components {
+  .glass {
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.4) inset,
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 10px 28px -16px rgba(0, 0, 0, 0.28);
+  }
+  :root[data-theme="dark"] .glass {
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+      0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  }
+  .timer-stage .glass {
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
 }
 
 /* Slim, unobtrusive scrollbar. */
@@ -132,8 +274,7 @@
   height: 9px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--muted-foreground);
-  opacity: 0.3;
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
   border-radius: 9999px;
   border: 3px solid transparent;
   background-clip: content-box;
@@ -142,35 +283,181 @@
   background: transparent;
 }
 
-/* Timer ring: gradient stroke + soft glow. */
+/* ---- View transitions ------------------------------------------------------
+   Opacity-only on the view wrapper (a transform there would become the
+   containing block for the full-bleed timer stage); sections rise in with a
+   short stagger. `backwards` fill so no transform lingers after the run. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.view-enter {
+  animation: view-in 220ms ease-out;
+}
+.stagger > * {
+  animation: rise var(--dur-slow) var(--ease-out) backwards;
+}
+.stagger > :nth-child(2) { animation-delay: 35ms; }
+.stagger > :nth-child(3) { animation-delay: 70ms; }
+.stagger > :nth-child(4) { animation-delay: 105ms; }
+.stagger > :nth-child(5) { animation-delay: 140ms; }
+.stagger > :nth-child(6) { animation-delay: 175ms; }
+.stagger > :nth-child(n + 7) { animation-delay: 210ms; }
+/* A nested stagger group animates its own children, not itself as well. */
+.stagger > .stagger {
+  animation: none;
+}
+
+/* ---- Sidebar ----------------------------------------------------------------- */
+.nav-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
+  transition:
+    transform 380ms var(--ease-out),
+    height 380ms var(--ease-out);
+  pointer-events: none;
+}
+.nav-pill[data-ready="false"] {
+  transition: none;
+}
+
+/* ---- Segmented control (Tabs) — one sliding thumb under the triggers. ---- */
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--primary) 55%, transparent);
+  transition:
+    transform 340ms var(--ease-out),
+    width 340ms var(--ease-out);
+  pointer-events: none;
+}
+.seg-thumb[data-ready="false"] {
+  transition: none;
+}
+
+/* ---- Timer ring ----------------------------------------------------------- */
+.timer-ring {
+  color: var(--tint);
+  overflow: visible;
+}
 .ring-bg {
-  stroke: var(--muted);
+  /* Tinted track, derived from the foreground so it reads on any backdrop. */
+  stroke: color-mix(
+    in srgb,
+    var(--tint) 22%,
+    color-mix(in srgb, var(--foreground) 14%, transparent)
+  );
 }
 .ring-fg {
   stroke: url(#ringGrad);
-  transition: stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  /* currentColor is set per phase on the <svg> (see TimerRing). */
-  filter: drop-shadow(0 0 7px color-mix(in srgb, currentColor 55%, transparent));
+  /* currentColor = the (animated) phase tint on the <svg>. */
+  filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent));
+  transition: opacity var(--dur-base) ease;
+}
+/* Only big jumps (start / reset / skip / phase change) animate. A running
+   second moves the arc < 1px, so we snap those instead of repainting the
+   glow for half of every second. */
+.ring-fg[data-animate="true"] {
+  transition:
+    stroke-dashoffset 700ms var(--ease-out),
+    opacity var(--dur-base) ease;
 }
 .ring-time {
   fill: var(--foreground);
-  font-size: 34px;
-  font-weight: 650;
+  font-size: 40px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  transition: opacity var(--dur-base) ease;
 }
 .ring-phase {
   fill: var(--muted-foreground);
-  font-size: 12px;
-  letter-spacing: 0.18em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
+.timer-ring[data-paused="true"] .ring-time {
+  opacity: 0.55;
+}
+.timer-ring[data-paused="true"] .ring-fg {
+  opacity: 0.7;
+}
+/* One-shot ripple when a phase ends. */
+.ring-pulse {
+  fill: none;
+  stroke: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring-pulse 1200ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes ring-pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
 
-/* Odometer / suitcase-lock number roll. Each digit is a vertical column of
-   0–9; a translateY slides the column so the target digit rests at top,
-   rolling smoothly through the intermediate digits. Edges fade for a subtle
-   motion feel. Static chars (unit letters, '.', '%') share the same box so the
-   whole value stays baseline-aligned. */
+/* ---- Control feedback ------------------------------------------------------- */
+.icon-swap {
+  position: relative;
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+}
+.icon-swap > svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 320ms var(--ease-snap),
+    opacity 160ms ease;
+}
+.icon-swap > svg[data-shown="false"] {
+  opacity: 0;
+  transform: scale(0.4) rotate(-90deg);
+}
+.spin-ccw {
+  animation: spin-ccw 560ms var(--ease-out);
+}
+@keyframes spin-ccw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+.nudge-right {
+  animation: nudge-right 420ms var(--ease-out);
+}
+@keyframes nudge-right {
+  35% {
+    transform: translateX(4px);
+  }
+}
+
+/* ---- Odometer ----------------------------------------------------------------
+   Each digit is a vertical column of 0–9; translateY slides the target digit
+   into view, rolling through the intermediates. No will-change: a permanent
+   layer per digit cost memory for an animation that only runs on change. */
 .odo {
   display: inline-flex;
   align-items: flex-end;
@@ -198,8 +485,7 @@
 .odo-col {
   display: flex;
   flex-direction: column;
-  transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  transition: transform 600ms var(--ease-out);
 }
 .odo-cell {
   height: 1em;
@@ -207,21 +493,94 @@
   text-align: center;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .odo-col {
-    transition: none;
+/* ---- Sound picker: tiny equalizer while a tone plays --------------------- */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.eq > span {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: eq 820ms ease-in-out infinite;
+}
+.eq > span:nth-child(2) {
+  animation-delay: -280ms;
+}
+.eq > span:nth-child(3) {
+  animation-delay: -540ms;
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 
-/* ---- Timer screen animated backgrounds --------------------------------- */
+/* ---- "Saved" toast ---------------------------------------------------------- */
+.toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-out);
+  pointer-events: none;
+}
+.toast[data-show="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Timer stage + animated backgrounds ----------------------------------- */
 /* The stage fills the whole timer pane edge-to-edge (its parent <main> is
-   position:relative), clipping a full-bleed animated layer behind the ring +
-   controls — no inset/padding, no rounded corners. */
+   position:relative). Phase → tint mapping lives here; the registered
+   properties cross-fade on change. */
 .timer-stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
   isolation: isolate;
+  transition:
+    --tint 900ms var(--ease-in-out),
+    --tint-2 900ms var(--ease-in-out),
+    --tint-3 900ms var(--ease-in-out);
+}
+.timer-stage[data-phase="focus"] {
+  --tint: var(--focus);
+  --tint-2: var(--long-break);
+  --tint-3: var(--break);
+}
+.timer-stage[data-phase="short_break"] {
+  --tint: var(--break);
+  --tint-2: var(--focus);
+  --tint-3: var(--long-break);
+}
+.timer-stage[data-phase="long_break"] {
+  --tint: var(--long-break);
+  --tint-2: var(--break);
+  --tint-3: var(--focus);
 }
 
 /* Full-bleed backdrop layers (both CSS backgrounds and the WebGL canvas). */
@@ -237,35 +596,56 @@
 .timer-bg {
   overflow: hidden;
 }
+/* Each backdrop fades in when selected. */
+.bg-swap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  animation: view-in 600ms ease-out;
+}
 
-/* Per-phase tint fed to the CSS backgrounds (shaders resolve their own). */
-.phase-focus {
-  --tint: var(--focus);
-}
-.phase-short_break {
-  --tint: var(--break);
-}
-.phase-long_break {
-  --tint: var(--long-break);
+/* Readability spotlight behind the timer on the shader backdrops. Gradient
+   only — a backdrop blur here would re-blur every shader frame. */
+.timer-scrim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(620px, 92%);
+  height: min(540px, 90%);
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--background) 72%, transparent),
+    color-mix(in srgb, var(--background) 40%, transparent) 55%,
+    transparent 100%
+  );
 }
 
 /* Background name label + prev/next arrows. */
 .bg-name {
   position: absolute;
-  bottom: 0.5rem;
+  bottom: 0.75rem;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 4px);
   z-index: 10;
   font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted-foreground);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition:
+    opacity 0.25s ease,
+    transform 0.3s var(--ease-out);
   pointer-events: none;
 }
-.timer-stage:hover .bg-name {
-  opacity: 0.85;
+.timer-stage:hover .bg-name,
+.bg-name[data-show="true"] {
+  opacity: 0.9;
+  transform: translate(-50%, 0);
 }
 .bg-arrow {
   position: absolute;
@@ -280,115 +660,156 @@
   color: var(--muted-foreground);
   background: var(--card);
   border: 1px solid var(--border);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
   opacity: 0;
-  transition: opacity 0.2s ease, color 0.2s ease, transform 0.1s ease;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.25s var(--ease-snap);
 }
-.timer-stage:hover .bg-arrow {
+.timer-stage:hover .bg-arrow,
+.bg-arrow:focus-visible {
   opacity: 1;
 }
 .bg-arrow:hover {
   color: var(--foreground);
+  background: var(--secondary);
 }
 .bg-arrow:active {
-  transform: translateY(-50%) scale(0.92);
+  transform: translateY(-50%) scale(0.88);
+  transition-duration: 80ms;
+}
+.bg-arrow:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
-/* Aurora: a few large, slow, blurred blobs in the phase tint. */
+/* Aurora: large, slow, soft blobs in the three scheme hues. Radial gradients
+   instead of filter: blur() — they're painted once and then only transformed
+   on the compositor, so the animation costs ~nothing per frame. */
 .bg-aurora {
+  --blob-o: 0.55;
   background: radial-gradient(
-    120% 120% at 50% 120%,
-    color-mix(in srgb, var(--tint) 10%, transparent),
-    transparent 60%
+    120% 90% at 50% 115%,
+    color-mix(in srgb, var(--tint) 16%, transparent),
+    transparent 65%
   );
+}
+:root[data-theme="light"] .bg-aurora {
+  --blob-o: 0.38;
 }
 .bg-aurora .blob {
   position: absolute;
-  border-radius: 9999px;
-  filter: blur(48px);
-  opacity: 0.5;
-  background: var(--tint);
-  mix-blend-mode: screen;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c), transparent);
+  opacity: var(--blob-o);
+  will-change: transform;
 }
-:root[data-theme="light"] .bg-aurora .blob {
-  mix-blend-mode: multiply;
-  opacity: 0.28;
-}
-/* Each blob is hue-rotated off the phase tint so the field reads multi-color. */
 .bg-aurora .b1 {
-  width: 55%;
-  height: 55%;
-  left: -10%;
-  top: -15%;
-  filter: blur(48px) hue-rotate(-45deg);
-  animation: aurora1 18s ease-in-out infinite;
+  --c: var(--tint);
+  width: 75%;
+  height: 80%;
+  left: -18%;
+  top: -28%;
+  animation: aurora1 26s var(--ease-in-out) infinite alternate;
 }
 .bg-aurora .b2 {
-  width: 50%;
-  height: 50%;
-  right: -12%;
-  top: 10%;
-  filter: blur(48px) hue-rotate(55deg);
-  animation: aurora2 22s ease-in-out infinite;
+  --c: var(--tint-2);
+  width: 65%;
+  height: 70%;
+  right: -20%;
+  top: 4%;
+  animation: aurora2 31s var(--ease-in-out) infinite alternate;
 }
 .bg-aurora .b3 {
-  width: 60%;
-  height: 60%;
-  left: 20%;
-  bottom: -25%;
-  filter: blur(48px) hue-rotate(140deg);
-  animation: aurora3 26s ease-in-out infinite;
+  --c: var(--tint-3);
+  width: 80%;
+  height: 75%;
+  left: 12%;
+  bottom: -40%;
+  animation: aurora3 37s var(--ease-in-out) infinite alternate;
 }
 @keyframes aurora1 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(18%, 12%) scale(1.15); }
+  to {
+    transform: translate(16%, 14%) scale(1.12);
+  }
 }
 @keyframes aurora2 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-14%, 16%) scale(0.9); }
+  to {
+    transform: translate(-14%, 18%) scale(0.9);
+  }
 }
 @keyframes aurora3 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-10%, -18%) scale(1.1); }
+  to {
+    transform: translate(-10%, -16%) scale(1.08);
+  }
 }
 
-/* Orbs: several small drifting blurred circles. */
+/* Orbs: soft drifting spheres. */
 .bg-orbs {
+  --orb-o: 0.5;
   background: radial-gradient(
     100% 100% at 50% 50%,
-    color-mix(in srgb, var(--tint) 6%, transparent),
+    color-mix(in srgb, var(--tint) 7%, transparent),
     transparent 70%
   );
 }
+:root[data-theme="light"] .bg-orbs {
+  --orb-o: 0.34;
+}
 .bg-orbs .orb {
   position: absolute;
-  border-radius: 9999px;
-  background: var(--tint);
-  filter: blur(14px);
-  opacity: 0.4;
-  mix-blend-mode: screen;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    var(--c) 0%,
+    color-mix(in srgb, var(--c) 60%, transparent) 45%,
+    transparent 100%
+  );
+  opacity: var(--orb-o);
+  will-change: transform;
 }
-:root[data-theme="light"] .bg-orbs .orb {
-  mix-blend-mode: multiply;
-  opacity: 0.22;
-}
-.bg-orbs .o0 { width: 90px; height: 90px; left: 12%; top: 20%; filter: blur(14px) hue-rotate(0deg); animation: float 15s ease-in-out infinite; }
-.bg-orbs .o1 { width: 60px; height: 60px; left: 72%; top: 15%; filter: blur(14px) hue-rotate(60deg); animation: float 19s ease-in-out infinite reverse; }
-.bg-orbs .o2 { width: 120px; height: 120px; left: 60%; top: 55%; filter: blur(14px) hue-rotate(-50deg); animation: float 23s ease-in-out infinite; }
-.bg-orbs .o3 { width: 45px; height: 45px; left: 25%; top: 68%; filter: blur(14px) hue-rotate(120deg); animation: float 17s ease-in-out infinite reverse; }
-.bg-orbs .o4 { width: 75px; height: 75px; left: 84%; top: 62%; filter: blur(14px) hue-rotate(-100deg); animation: float 21s ease-in-out infinite; }
-.bg-orbs .o5 { width: 55px; height: 55px; left: 44%; top: 30%; filter: blur(14px) hue-rotate(30deg); animation: float 25s ease-in-out infinite reverse; }
-.bg-orbs .o6 { width: 100px; height: 100px; left: 6%; top: 78%; filter: blur(14px) hue-rotate(180deg); animation: float 20s ease-in-out infinite; }
+.bg-orbs .o0 { --c: var(--tint); width: 110px; height: 110px; left: 12%; top: 18%; animation: float 17s ease-in-out infinite; }
+.bg-orbs .o1 { --c: var(--tint-2); width: 72px; height: 72px; left: 72%; top: 14%; animation: float 21s ease-in-out infinite reverse; }
+.bg-orbs .o2 { --c: var(--tint-3); width: 150px; height: 150px; left: 62%; top: 56%; animation: float 25s ease-in-out infinite; }
+.bg-orbs .o3 { --c: var(--tint); width: 56px; height: 56px; left: 24%; top: 68%; animation: float 19s ease-in-out infinite reverse; }
+.bg-orbs .o4 { --c: var(--tint-2); width: 90px; height: 90px; left: 84%; top: 64%; animation: float 23s ease-in-out infinite; }
+.bg-orbs .o5 { --c: var(--tint-3); width: 64px; height: 64px; left: 42%; top: 28%; animation: float 27s ease-in-out infinite reverse; }
+.bg-orbs .o6 { --c: var(--tint); width: 124px; height: 124px; left: 4%; top: 76%; animation: float 22s ease-in-out infinite; }
 @keyframes float {
-  0%, 100% { transform: translate(0, 0); }
-  33% { transform: translate(24px, -18px); }
-  66% { transform: translate(-16px, 20px); }
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(26px, -20px);
+  }
+  66% {
+    transform: translate(-18px, 22px);
+  }
 }
 
+/* ---- Reduced motion -------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
+  .odo-col,
+  .ring-fg[data-animate="true"],
+  .nav-pill,
+  .seg-thumb,
+  .icon-swap > svg {
+    transition: none;
+  }
+  .view-enter,
+  .stagger > *,
+  .bg-swap,
+  .ring-pulse,
+  .spin-ccw,
+  .nudge-right,
+  .eq > span,
   .bg-aurora .blob,
   .bg-orbs .orb {
     animation: none;
+  }
+  .timer-stage {
+    transition: none;
   }
 }

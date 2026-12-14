@@ -14,7 +14,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 
 import type { TimerConfig } from "../types";
 import { setWindowTheme } from "./ipc";
-import { applyColorScheme, type ColorScheme } from "./colors";
+import { applyColorScheme, DEFAULT_SCHEME, normalizeScheme, type ColorScheme } from "./colors";
+import { DEFAULT_SOUND_ID, normalizeSoundId } from "./sounds";
 import { applyTheme, watchSystemTheme, type ThemeMode } from "./theme";
 
 export type Settings = {
@@ -47,13 +48,22 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStartFocus: false,
   launchAtLogin: false,
   theme: "system",
-  colorScheme: "classic",
+  colorScheme: DEFAULT_SCHEME,
   menuBarStyle: "default",
   menuBarScale: 1,
-  soundId: "chime",
+  soundId: DEFAULT_SOUND_ID,
   volume: 0.7,
   timerBackground: "aurora",
 };
+
+// Map ids persisted by older builds (renamed tones / schemes) onto current ones.
+function normalize(s: Settings): Settings {
+  return {
+    ...s,
+    colorScheme: normalizeScheme(s.colorScheme),
+    soundId: normalizeSoundId(s.soundId),
+  };
+}
 
 export function toTimerConfig(s: Settings): TimerConfig {
   return {
@@ -95,7 +105,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       try {
         const store = await getStore();
         const saved = await store.get<Partial<Settings>>(STORE_KEY);
-        if (active) setSettings({ ...DEFAULT_SETTINGS, ...(saved ?? {}) });
+        if (active) setSettings(normalize({ ...DEFAULT_SETTINGS, ...(saved ?? {}) }));
       } finally {
         if (active) setLoaded(true);
       }

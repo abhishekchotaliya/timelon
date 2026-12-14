@@ -59,7 +59,7 @@ export function StatsView() {
 
   return (
     <div>
-      <div className="sticky top-[-1.75rem] z-20 -mx-7 mb-[18px] flex items-center justify-between gap-3 border-b border-border bg-card px-7 py-4 backdrop-blur-2xl">
+      <div className="sticky top-[-1.75rem] z-20 -mx-7 -mt-7 mb-[18px] flex items-center justify-between gap-3 border-b border-border bg-card px-7 py-4 backdrop-blur-xl">
         <Tabs value={period} onValueChange={(v) => changePeriod(v as Period)}>
           <TabsList>
             {PERIODS.map((p) => (
@@ -96,14 +96,14 @@ export function StatsView() {
       </div>
 
       {result ? (
-        <>
+        <div className="stagger">
           <StatCards totals={result.totals} />
           {/* Pie isn't remounted so its odometer numbers roll on filter change;
               recharts morphs the slices. Bar/area remount to replay draw-in. */}
           <AllTimePie data={result.pie} />
           <FocusBarChart key={`bar-${chartKey}`} data={result.buckets} title={barTitle} />
           <SessionsChart key={`area-${chartKey}`} data={result.buckets} />
-        </>
+        </div>
       ) : (
         <p className="text-muted-foreground">
           No data yet — complete a focus session to see stats.

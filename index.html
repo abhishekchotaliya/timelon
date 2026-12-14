@@ -7,21 +7,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      // TEMP debug overlay: surface any uncaught error/rejection on screen.
-      function __show(msg) {
-        var el = document.getElementById("root");
-        if (el) el.innerHTML =
-          '<pre style="color:#fff;background:#900;padding:16px;white-space:pre-wrap;font:12px monospace;z-index:99999;position:fixed;inset:0;overflow:auto">' +
-          String(msg) + "</pre>";
-      }
-      window.addEventListener("error", function (e) {
-        __show((e.error && e.error.stack) || e.message);
-      });
-      window.addEventListener("unhandledrejection", function (e) {
-        __show("UNHANDLED REJECTION: " + ((e.reason && e.reason.stack) || e.reason));
-      });
-    </script>
     <script type="module" src="/src/main-window.tsx"></script>
   </body>
 </html>

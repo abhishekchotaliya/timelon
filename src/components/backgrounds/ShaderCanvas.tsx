@@ -1,13 +1,17 @@
-// Minimal dependency-free WebGL fragment-shader host. Renders a full-quad and
-// drives a fragment shader with three uniforms:
-//   u_time       seconds since mount (float)
-//   u_resolution canvas size in device px (vec2)
-//   u_tint       current phase color, 0..1 (vec3)
-// Every animated shader background shares this; they only supply `frag`.
+// Minimal dependency-free WebGL fragment-shader host. Renders a full-screen
+// triangle and drives a fragment shader with these uniforms:
+//   u_time         seconds of animation time (float)
+//   u_resolution   canvas size in px (vec2)
+//   u_tint/2/3     the three phase colors, 0..1 (vec3) — eased toward targets
+//   u_bg           theme background color, 0..1 (vec3)
 //
-// Respects prefers-reduced-motion by rendering a single static frame (time held
-// at a fixed offset) instead of running the rAF loop. Cleans up GL + rAF on
-// unmount so switching backgrounds doesn't leak contexts.
+// Built to stay cheap enough to leave running:
+//   • renders at half CSS resolution (the fields are soft; the browser's
+//     bilinear upscale is invisible) — ~16× fewer fragments than full retina;
+//   • frame-capped: 30 fps while the timer runs, 12 fps (and half speed)
+//     while paused, nothing at all while the document is hidden;
+//   • the GL context is released promptly on real unmount.
+// prefers-reduced-motion renders a single static frame.
 
 import { useEffect, useRef } from "react";
 
@@ -21,29 +25,64 @@ precision highp float;
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform vec3 u_tint;
+uniform vec3 u_tint2;
+uniform vec3 u_tint3;
+uniform vec3 u_bg;
 `;
+
+const RENDER_SCALE = 0.5;
+
+export type Palette = {
+  tint: [number, number, number];
+  tint2: [number, number, number];
+  tint3: [number, number, number];
+  bg: [number, number, number];
+};
 
 type Props = {
   frag: string;
-  tint: [number, number, number];
+  palette: Palette;
+  running: boolean;
   className?: string;
 };
 
-export function ShaderCanvas({ frag, tint, className }: Props) {
+// Contexts whose release is pending. StrictMode (and a same-element re-run)
+// unmounts and immediately remounts on the *same* canvas; getContext() then
+// hands back the same context, so losing it synchronously would leave the
+// remount blank. Deferring the release lets a remount cancel it.
+const pendingRelease = new WeakMap<HTMLCanvasElement, number>();
+
+export function ShaderCanvas({ frag, palette, running, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const tintRef = useRef(tint);
-  tintRef.current = tint;
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const kickRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // Some WebViews (e.g. WKWebView on macOS) expose a WebGL context whose
-    // createShader/createProgram may return null. Guard everything so a failed
-    // GL setup degrades to a blank canvas instead of throwing and blanking the
-    // whole app.
+    const pending = pendingRelease.get(canvas);
+    if (pending) {
+      clearTimeout(pending);
+      pendingRelease.delete(canvas);
+    }
+
+    // Some WebViews expose a WebGL context whose createShader/createProgram may
+    // return null. Guard everything so a failed setup degrades to a plain
+    // background instead of throwing and blanking the app.
     let gl: WebGLRenderingContext | null = null;
     try {
-      gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: true });
+      gl = canvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: false,
+        powerPreference: "low-power",
+      });
     } catch {
       gl = null;
     }
@@ -69,58 +108,140 @@ export function ShaderCanvas({ frag, tint, className }: Props) {
     g.attachShader(prog, vs);
     g.attachShader(prog, fs);
     g.linkProgram(prog);
-    if (!g.getProgramParameter(prog, g.LINK_STATUS)) {
-      // Bad shader — fail silently, the plain background shows through.
-      return;
-    }
+    if (!g.getProgramParameter(prog, g.LINK_STATUS)) return;
     g.useProgram(prog);
 
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, "a_pos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const buf = g.createBuffer();
+    g.bindBuffer(g.ARRAY_BUFFER, buf);
+    g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+    const loc = g.getAttribLocation(prog, "a_pos");
+    g.enableVertexAttribArray(loc);
+    g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
 
-    const uTime = gl.getUniformLocation(prog, "u_time");
-    const uRes = gl.getUniformLocation(prog, "u_resolution");
-    const uTint = gl.getUniformLocation(prog, "u_tint");
+    const u = (n: string) => g.getUniformLocation(prog, n);
+    const uTime = u("u_time");
+    const uRes = u("u_resolution");
+    const uTint = u("u_tint");
+    const uTint2 = u("u_tint2");
+    const uTint3 = u("u_tint3");
+    const uBg = u("u_bg");
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
-      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      const w = Math.max(1, Math.round(canvas.clientWidth * RENDER_SCALE));
+      const h = Math.max(1, Math.round(canvas.clientHeight * RENDER_SCALE));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
-        gl.viewport(0, 0, w, h);
+        g.viewport(0, 0, w, h);
+        return true;
       }
+      return false;
     };
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-    resize();
+
+    // Colors ease toward their targets so phase/theme changes cross-fade.
+    const cur = {
+      tint: [...paletteRef.current.tint],
+      tint2: [...paletteRef.current.tint2],
+      tint3: [...paletteRef.current.tint3],
+      bg: [...paletteRef.current.bg],
+    };
+    const ease = (k: number) => {
+      let moving = false;
+      for (const key of ["tint", "tint2", "tint3", "bg"] as const) {
+        const c = cur[key];
+        const t = paletteRef.current[key];
+        for (let i = 0; i < 3; i++) {
+          const d = t[i] - c[i];
+          if (Math.abs(d) > 0.002) {
+            c[i] += d * k;
+            moving = true;
+          } else c[i] = t[i];
+        }
+      }
+      return moving;
+    };
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const start = performance.now();
     let raf = 0;
-    const draw = (now: number) => {
-      resize();
-      gl.uniform1f(uTime, reduce ? 8 : (now - start) / 1000);
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform3fv(uTint, tintRef.current);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!reduce) raf = requestAnimationFrame(draw);
+    let last = performance.now();
+    let lastDraw = 0;
+    let animT = 8; // start mid-pattern, not at a degenerate t=0
+
+    const render = () => {
+      g.uniform1f(uTime, animT);
+      g.uniform2f(uRes, canvas.width, canvas.height);
+      g.uniform3fv(uTint, cur.tint);
+      g.uniform3fv(uTint2, cur.tint2);
+      g.uniform3fv(uTint3, cur.tint3);
+      g.uniform3fv(uBg, cur.bg);
+      g.drawArrays(g.TRIANGLES, 0, 3);
     };
-    draw(start);
+
+    const loop = (now: number) => {
+      raf = 0;
+      if (document.hidden) return; // resumed by visibilitychange
+      const live = runningRef.current;
+      const minDt = live ? 1000 / 30 : 1000 / 12;
+      if (now - lastDraw >= minDt - 1) {
+        const dt = Math.min(0.1, (now - last) / 1000);
+        last = now;
+        lastDraw = now;
+        animT += dt * (live ? 1 : 0.5);
+        ease(1 - Math.exp(-dt / 0.3));
+        resize();
+        render();
+      }
+      raf = requestAnimationFrame(loop);
+    };
+
+    const kick = () => {
+      if (reduce) {
+        // Static frame; snap colors (no animation loop to ease them).
+        ease(1);
+        resize();
+        render();
+        return;
+      }
+      if (!raf && !document.hidden) {
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    kickRef.current = kick;
+
+    const ro = new ResizeObserver(() => {
+      if (resize() && reduce) render();
+    });
+    ro.observe(canvas);
+    const onVis = () => kick();
+    document.addEventListener("visibilitychange", onVis);
+    resize();
+    render();
+    kick();
 
     return () => {
       cancelAnimationFrame(raf);
+      raf = 0;
+      kickRef.current = () => {};
       ro.disconnect();
-      const ext = gl.getExtension("WEBGL_lose_context");
-      ext?.loseContext();
+      document.removeEventListener("visibilitychange", onVis);
+      g.deleteBuffer(buf);
+      g.deleteProgram(prog);
+      g.deleteShader(vs);
+      g.deleteShader(fs);
+      pendingRelease.set(
+        canvas,
+        window.setTimeout(() => {
+          pendingRelease.delete(canvas);
+          g.getExtension("WEBGL_lose_context")?.loseContext();
+        }, 0),
+      );
     };
-    // frag is stable per background; tint is read via ref so no restart on change.
+    // frag is stable per background; palette/running are read via refs.
   }, [frag]);
+
+  // Reduced-motion mode has no loop, so redraw when the palette changes.
+  useEffect(() => kickRef.current(), [palette]);
 
   return <canvas ref={canvasRef} className={className} />;
 }

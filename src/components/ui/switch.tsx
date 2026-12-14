@@ -3,13 +3,19 @@ import * as SwitchPrimitives from "@radix-ui/react-switch";
 
 import { cn } from "@/lib/utils";
 
+// Track fills with the accent; the thumb glides across and briefly widens
+// while pressed (like a native toggle), giving a tactile response.
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/40",
+      "group peer relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5",
+      "transition-[background-color,box-shadow] duration-200 ease-out",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      "disabled:cursor-not-allowed disabled:opacity-50",
+      "data-[state=checked]:bg-primary data-[state=unchecked]:bg-[color-mix(in_srgb,var(--muted-foreground)_32%,transparent)]",
       className,
     )}
     {...props}
@@ -17,10 +23,11 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        // Use the background color so the thumb contrasts against both the
-        // (foreground-colored) checked track and the gray unchecked track in
-        // either theme — a plain white thumb vanished on the white dark-mode track.
-        "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-md ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0",
+        // White thumb on both tracks: the unchecked track is a mid gray and the
+        // checked one is the accent, so white reads in either theme.
+        "pointer-events-none block h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25),0_0_0_0.5px_rgba(0,0,0,0.06)]",
+        "transition-[transform,width] duration-300 ease-[var(--ease-snap)]",
+        "group-active:w-6 data-[state=checked]:translate-x-5 group-active:data-[state=checked]:translate-x-4",
       )}
     />
   </SwitchPrimitives.Root>
