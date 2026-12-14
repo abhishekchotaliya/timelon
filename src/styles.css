@@ -6,8 +6,8 @@
 
 /* ---- Registered properties ------------------------------------------------
    Registering the phase tints as <color> makes them interpolatable, so a phase
-   change (or a theme / scheme switch) cross-fades the ring, glow and animated
-   backgrounds instead of snapping. */
+   change (or a theme / scheme switch) cross-fades the timer face and the
+   stage wash instead of snapping. */
 @property --tint {
   syntax: "<color>";
   inherits: true;
@@ -17,11 +17,6 @@
   syntax: "<color>";
   inherits: true;
   initial-value: #945dab;
-}
-@property --tint-3 {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #e89629;
 }
 
 /* ---- Tokens ----------------------------------------------------------------
@@ -58,7 +53,6 @@
   --primary-foreground: #ffffff;
   --tint: var(--focus);
   --tint-2: var(--long-break);
-  --tint-3: var(--break);
 
   /* Motion. Short, decelerating, physically plausible. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -245,9 +239,8 @@
 }
 
 /* ---- Surfaces ----------------------------------------------------------------
-   Cards sit on a flat translucent pane, so a backdrop blur there would cost a
-   GPU pass per card for no visible change. Blur is reserved for glass that
-   floats over the animated timer backdrop. */
+   Cards sit on flat translucent panes, so they skip backdrop-filter: a blur
+   there would cost a GPU pass per card for no visible change. */
 @layer components {
   .glass {
     background: var(--card);
@@ -261,10 +254,6 @@
     box-shadow:
       0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
       0 12px 32px -16px rgba(0, 0, 0, 0.6);
-  }
-  .timer-stage .glass {
-    backdrop-filter: blur(14px) saturate(160%);
-    -webkit-backdrop-filter: blur(14px) saturate(160%);
   }
 }
 
@@ -332,6 +321,145 @@
 .nav-pill[data-ready="false"] {
   transition: none;
 }
+.side-eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+/* Long-break cycle: one dot per focus session. */
+.cycle-dot {
+  height: 8px;
+  flex: 1;
+  max-width: 22px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--focus) 16%, color-mix(in srgb, var(--foreground) 8%, transparent));
+  transition: background-color 400ms var(--ease-out);
+}
+.cycle-dot[data-on="true"] {
+  background: var(--focus);
+}
+/* Last 7 days: bars grow from the baseline (transform only). */
+.week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  height: 58px;
+}
+.week-col {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  row-gap: 5px;
+  min-width: 0;
+}
+/* Track behind each bar; the bar shares its cell. */
+.week-col::before {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.week-bar {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--focus) 50%, transparent);
+  transform-origin: bottom;
+  transition: transform 600ms var(--ease-out);
+}
+.week-bar[data-today="true"] {
+  background: var(--focus);
+}
+.week-day {
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.week-day[data-today="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+/* The sidebar never scrolls: at the window's minimum height everything fits,
+   and if text scaling ever pushes it over, the chart drops out first. */
+@media (max-height: 540px) {
+  .side-week {
+    display: none;
+  }
+}
+/* Mini player: slides open (grid rows 0fr → 1fr) on non-timer tabs. */
+.mini-player-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 360ms var(--ease-out),
+    opacity 240ms ease;
+}
+.mini-player-wrap[data-show="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mini-player {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 10px 12px 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--tint) 7%, var(--background));
+  transition: --tint 900ms var(--ease-in-out);
+}
+.mini-player[data-phase="focus"] {
+  --tint: var(--focus);
+}
+.mini-player[data-phase="short_break"] {
+  --tint: var(--break);
+}
+.mini-player[data-phase="long_break"] {
+  --tint: var(--long-break);
+}
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--tint);
+}
+.mini-dot[data-running="true"] {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.mini-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--primary) 60%, transparent);
+  transition: transform 120ms var(--ease-snap);
+}
+.mini-toggle:active {
+  transform: scale(0.9);
+}
+.mini-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.mini-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--tint);
+  transform-origin: left;
+}
 
 /* ---- Segmented control (Tabs) — one sliding thumb under the triggers. ---- */
 .seg-thumb {
@@ -351,64 +479,74 @@
   transition: none;
 }
 
-/* ---- Timer ring ----------------------------------------------------------- */
-.timer-ring {
+/* ---- Timer faces -----------------------------------------------------------
+   All faces paint in the stage's animated --tint (currentColor on the face),
+   so a phase or scheme change cross-fades every style the same way. Nothing
+   here loops: faces only repaint when the engine ticks. */
+.timer-face {
   color: var(--tint);
   overflow: visible;
 }
-.ring-bg {
-  /* Tinted track, derived from the foreground so it reads on any backdrop. */
+.face-track {
   stroke: color-mix(
     in srgb,
-    var(--tint) 22%,
-    color-mix(in srgb, var(--foreground) 14%, transparent)
+    var(--tint) 20%,
+    color-mix(in srgb, var(--foreground) 10%, transparent)
   );
 }
-.ring-fg {
-  stroke: url(#ringGrad);
-  /* currentColor = the (animated) phase tint on the <svg>. */
-  filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent));
+.face-arc {
   transition: opacity var(--dur-base) ease;
 }
-/* Only big jumps (start / reset / skip / phase change) animate. A running
-   second moves the arc < 1px, so we snap those instead of repainting the
-   glow for half of every second. */
-.ring-fg[data-animate="true"] {
+/* Only big jumps (start / reset / skip / phase change) animate; see useGlide. */
+.face-arc[data-animate="true"] {
   transition:
     stroke-dashoffset 700ms var(--ease-out),
     opacity var(--dur-base) ease;
 }
-.ring-time {
+.face-glow {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent));
+}
+.face-time {
   fill: var(--foreground);
-  font-size: 40px;
+  font-size: 44px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   transition: opacity var(--dur-base) ease;
 }
-.ring-phase {
+.face-time-sm {
+  font-size: 25px;
+  letter-spacing: -0.02em;
+}
+.face-label {
   fill: var(--muted-foreground);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
-.timer-ring[data-paused="true"] .ring-time {
+.face-label-sm {
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+}
+.timer-face[data-paused="true"] .face-time,
+.timer-face[data-paused="true"] .digits-time {
   opacity: 0.55;
 }
-.timer-ring[data-paused="true"] .ring-fg {
-  opacity: 0.7;
+.timer-face[data-paused="true"] .face-arc,
+.timer-face[data-paused="true"] .digits-bar {
+  opacity: 0.65;
 }
 /* One-shot ripple when a phase ends. */
-.ring-pulse {
+.face-pulse {
   fill: none;
   stroke: currentColor;
   transform-box: fill-box;
   transform-origin: center;
-  animation: ring-pulse 1200ms var(--ease-out) forwards;
+  animation: face-pulse 1200ms var(--ease-out) forwards;
   pointer-events: none;
 }
-@keyframes ring-pulse {
+@keyframes face-pulse {
   from {
     opacity: 0.55;
     transform: scale(1);
@@ -417,6 +555,144 @@
     opacity: 0;
     transform: scale(1.22);
   }
+}
+/* Switching styles: the new face settles in. */
+.face-swap {
+  animation: face-swap 380ms var(--ease-out);
+}
+@keyframes face-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Dial */
+.dial-tick {
+  stroke: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+.dial-tick-major {
+  stroke: color-mix(in srgb, var(--foreground) 42%, transparent);
+}
+.dial-plate {
+  fill: color-mix(in srgb, var(--tint) 9%, transparent);
+}
+.dial-hand {
+  stroke: var(--foreground);
+  stroke-opacity: 0.8;
+  /* transform-origin (the dial center) is set inline from FACE_SIZE. */
+  transform-box: view-box;
+}
+.dial-hand[data-animate="true"] {
+  transition: transform 700ms var(--ease-out);
+}
+.dial-hub {
+  /* Solid (the card token is translucent and would show the hand through). */
+  fill: color-mix(in srgb, var(--tint) 8%, var(--background));
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.18));
+}
+
+/* Blocks: the block in progress fades as its minute drains. */
+.segment {
+  transition: opacity 450ms ease;
+}
+
+/* Digits */
+.digits-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-width: 248px;
+}
+.digits-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tint) 72%, var(--foreground));
+  background: color-mix(in srgb, var(--tint) 13%, transparent);
+}
+.digits-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--tint);
+}
+.timer-stage[data-running="true"] .digits-dot {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+.digits-time {
+  display: flex;
+  align-items: center;
+  font-size: 84px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  transition: opacity var(--dur-base) ease;
+}
+.digits-cell {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.04em 0;
+}
+.digits-in {
+  display: inline-block;
+  animation: digit-in 300ms var(--ease-out);
+}
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35em);
+  }
+}
+.digits-sep {
+  margin: 0 0.02em;
+  opacity: 0.35;
+  transform: translateY(-0.05em);
+}
+.face-pop {
+  animation: face-pop 600ms var(--ease-out);
+}
+@keyframes face-pop {
+  from {
+    opacity: 0.3;
+    transform: scale(0.94);
+  }
+}
+.digits-bar {
+  width: 210px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(
+    in srgb,
+    var(--tint) 20%,
+    color-mix(in srgb, var(--foreground) 10%, transparent)
+  );
+  transition: opacity var(--dur-base) ease;
+}
+.digits-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--tint);
+  transform-origin: left;
+}
+.digits-bar > span[data-animate="true"] {
+  transition: transform 700ms var(--ease-out);
 }
 
 /* ---- Control feedback ------------------------------------------------------- */
@@ -553,10 +829,11 @@
   transform: none;
 }
 
-/* ---- Timer stage + animated backgrounds ----------------------------------- */
-/* The stage fills the whole timer pane edge-to-edge (its parent <main> is
+/* ---- Timer stage ------------------------------------------------------------
+   The stage fills the whole timer pane edge-to-edge (its parent <main> is
    position:relative). Phase → tint mapping lives here; the registered
-   properties cross-fade on change. */
+   properties cross-fade on change. A single static radial wash in the phase
+   color replaces the old animated backdrops: it costs one paint per phase. */
 .timer-stage {
   position: absolute;
   inset: 0;
@@ -564,68 +841,38 @@
   isolation: isolate;
   transition:
     --tint 900ms var(--ease-in-out),
-    --tint-2 900ms var(--ease-in-out),
-    --tint-3 900ms var(--ease-in-out);
+    --tint-2 900ms var(--ease-in-out);
 }
 .timer-stage[data-phase="focus"] {
   --tint: var(--focus);
   --tint-2: var(--long-break);
-  --tint-3: var(--break);
 }
 .timer-stage[data-phase="short_break"] {
   --tint: var(--break);
   --tint-2: var(--focus);
-  --tint-3: var(--long-break);
 }
 .timer-stage[data-phase="long_break"] {
   --tint: var(--long-break);
   --tint-2: var(--break);
-  --tint-3: var(--focus);
 }
-
-/* Full-bleed backdrop layers (both CSS backgrounds and the WebGL canvas). */
-.timer-bg,
-.timer-bg-canvas {
+.phase-tinted::before {
+  content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
+  background:
+    radial-gradient(55% 50% at 50% 40%, color-mix(in srgb, var(--tint) 11%, transparent), transparent 72%),
+    radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--tint-2) 6%, transparent), transparent 70%);
 }
-.timer-bg {
-  overflow: hidden;
-}
-/* Each backdrop fades in when selected. */
-.bg-swap {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  animation: view-in 600ms ease-out;
+:root[data-theme="dark"] .phase-tinted::before {
+  background:
+    radial-gradient(55% 50% at 50% 40%, color-mix(in srgb, var(--tint) 14%, transparent), transparent 72%),
+    radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--tint-2) 8%, transparent), transparent 70%);
 }
 
-/* Readability spotlight behind the timer on the shader backdrops. Gradient
-   only — a backdrop blur here would re-blur every shader frame. */
-.timer-scrim {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(620px, 92%);
-  height: min(540px, 90%);
-  z-index: 5;
-  pointer-events: none;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--background) 72%, transparent),
-    color-mix(in srgb, var(--background) 40%, transparent) 55%,
-    transparent 100%
-  );
-}
-
-/* Background name label + prev/next arrows. */
-.bg-name {
+/* Style name label + prev/next arrows (shown on hover / after a switch). */
+.style-name {
   position: absolute;
   bottom: 0.75rem;
   left: 50%;
@@ -642,12 +889,12 @@
     transform 0.3s var(--ease-out);
   pointer-events: none;
 }
-.timer-stage:hover .bg-name,
-.bg-name[data-show="true"] {
+.timer-stage:hover .style-name,
+.style-name[data-show="true"] {
   opacity: 0.9;
   transform: translate(-50%, 0);
 }
-.bg-arrow {
+.style-arrow {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -667,147 +914,50 @@
     background-color 0.2s ease,
     transform 0.25s var(--ease-snap);
 }
-.timer-stage:hover .bg-arrow,
-.bg-arrow:focus-visible {
+.timer-stage:hover .style-arrow,
+.style-arrow:focus-visible {
   opacity: 1;
 }
-.bg-arrow:hover {
+.style-arrow:hover {
   color: var(--foreground);
   background: var(--secondary);
 }
-.bg-arrow:active {
+.style-arrow:active {
   transform: translateY(-50%) scale(0.88);
   transition-duration: 80ms;
 }
-.bg-arrow:focus-visible {
+.style-arrow:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-
-/* Aurora: large, slow, soft blobs in the three scheme hues. Radial gradients
-   instead of filter: blur() — they're painted once and then only transformed
-   on the compositor, so the animation costs ~nothing per frame. */
-.bg-aurora {
-  --blob-o: 0.55;
-  background: radial-gradient(
-    120% 90% at 50% 115%,
-    color-mix(in srgb, var(--tint) 16%, transparent),
-    transparent 65%
-  );
-}
-:root[data-theme="light"] .bg-aurora {
-  --blob-o: 0.38;
-}
-.bg-aurora .blob {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--c), transparent);
-  opacity: var(--blob-o);
-  will-change: transform;
-}
-.bg-aurora .b1 {
-  --c: var(--tint);
-  width: 75%;
-  height: 80%;
-  left: -18%;
-  top: -28%;
-  animation: aurora1 26s var(--ease-in-out) infinite alternate;
-}
-.bg-aurora .b2 {
-  --c: var(--tint-2);
-  width: 65%;
-  height: 70%;
-  right: -20%;
-  top: 4%;
-  animation: aurora2 31s var(--ease-in-out) infinite alternate;
-}
-.bg-aurora .b3 {
-  --c: var(--tint-3);
-  width: 80%;
-  height: 75%;
-  left: 12%;
-  bottom: -40%;
-  animation: aurora3 37s var(--ease-in-out) infinite alternate;
-}
-@keyframes aurora1 {
-  to {
-    transform: translate(16%, 14%) scale(1.12);
-  }
-}
-@keyframes aurora2 {
-  to {
-    transform: translate(-14%, 18%) scale(0.9);
-  }
-}
-@keyframes aurora3 {
-  to {
-    transform: translate(-10%, -16%) scale(1.08);
-  }
-}
-
-/* Orbs: soft drifting spheres. */
-.bg-orbs {
-  --orb-o: 0.5;
-  background: radial-gradient(
-    100% 100% at 50% 50%,
-    color-mix(in srgb, var(--tint) 7%, transparent),
-    transparent 70%
-  );
-}
-:root[data-theme="light"] .bg-orbs {
-  --orb-o: 0.34;
-}
-.bg-orbs .orb {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    var(--c) 0%,
-    color-mix(in srgb, var(--c) 60%, transparent) 45%,
-    transparent 100%
-  );
-  opacity: var(--orb-o);
-  will-change: transform;
-}
-.bg-orbs .o0 { --c: var(--tint); width: 110px; height: 110px; left: 12%; top: 18%; animation: float 17s ease-in-out infinite; }
-.bg-orbs .o1 { --c: var(--tint-2); width: 72px; height: 72px; left: 72%; top: 14%; animation: float 21s ease-in-out infinite reverse; }
-.bg-orbs .o2 { --c: var(--tint-3); width: 150px; height: 150px; left: 62%; top: 56%; animation: float 25s ease-in-out infinite; }
-.bg-orbs .o3 { --c: var(--tint); width: 56px; height: 56px; left: 24%; top: 68%; animation: float 19s ease-in-out infinite reverse; }
-.bg-orbs .o4 { --c: var(--tint-2); width: 90px; height: 90px; left: 84%; top: 64%; animation: float 23s ease-in-out infinite; }
-.bg-orbs .o5 { --c: var(--tint-3); width: 64px; height: 64px; left: 42%; top: 28%; animation: float 27s ease-in-out infinite reverse; }
-.bg-orbs .o6 { --c: var(--tint); width: 124px; height: 124px; left: 4%; top: 76%; animation: float 22s ease-in-out infinite; }
-@keyframes float {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  33% {
-    transform: translate(26px, -20px);
-  }
-  66% {
-    transform: translate(-18px, 22px);
-  }
 }
 
 /* ---- Reduced motion -------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .odo-col,
-  .ring-fg[data-animate="true"],
+  .face-arc[data-animate="true"],
+  .dial-hand[data-animate="true"],
+  .digits-bar > span[data-animate="true"],
+  .segment,
   .nav-pill,
   .seg-thumb,
+  .cycle-dot,
+  .week-bar,
+  .mini-player-wrap,
   .icon-swap > svg {
     transition: none;
   }
   .view-enter,
   .stagger > *,
-  .bg-swap,
-  .ring-pulse,
+  .face-swap,
+  .face-pulse,
+  .face-pop,
+  .digits-in,
+  .digits-dot,
+  .mini-dot,
   .spin-ccw,
   .nudge-right,
-  .eq > span,
-  .bg-aurora .blob,
-  .bg-orbs .orb {
-    animation: none;
+  .eq > span {
+    animation: none !important;
   }
   .timer-stage {
     transition: none;

@@ -16,6 +16,7 @@ import type { TimerConfig } from "../types";
 import { setWindowTheme } from "./ipc";
 import { applyColorScheme, DEFAULT_SCHEME, normalizeScheme, type ColorScheme } from "./colors";
 import { DEFAULT_SOUND_ID, normalizeSoundId } from "./sounds";
+import { DEFAULT_TIMER_STYLE, normalizeTimerStyle, type TimerStyleId } from "../components/timer";
 import { applyTheme, watchSystemTheme, type ThemeMode } from "./theme";
 
 export type Settings = {
@@ -32,7 +33,7 @@ export type Settings = {
   menuBarScale: number; // solid-style pill size, 0.5–2.0 (1 = 100%)
   soundId: string;
   volume: number;
-  timerBackground: string; // animated backdrop id (see components/backgrounds)
+  timerStyle: TimerStyleId; // timer face (see components/timer)
 };
 
 // Menu-bar rendering: "default" (native template icon + text) or "solid" (a
@@ -53,15 +54,18 @@ export const DEFAULT_SETTINGS: Settings = {
   menuBarScale: 1,
   soundId: DEFAULT_SOUND_ID,
   volume: 0.7,
-  timerBackground: "aurora",
+  timerStyle: DEFAULT_TIMER_STYLE,
 };
 
-// Map ids persisted by older builds (renamed tones / schemes) onto current ones.
-function normalize(s: Settings): Settings {
+// Map ids persisted by older builds (renamed tones / schemes) onto current
+// ones, and drop keys that no longer exist (e.g. the retired timerBackground).
+function normalize(s: Settings & { timerBackground?: unknown }): Settings {
+  const { timerBackground: _retired, ...rest } = s;
   return {
-    ...s,
-    colorScheme: normalizeScheme(s.colorScheme),
-    soundId: normalizeSoundId(s.soundId),
+    ...rest,
+    colorScheme: normalizeScheme(rest.colorScheme),
+    soundId: normalizeSoundId(rest.soundId),
+    timerStyle: normalizeTimerStyle(rest.timerStyle),
   };
 }
 

@@ -6,7 +6,8 @@ import { useSettings, type MenuBarStyle, type Settings } from "../lib/settings";
 import type { ThemeMode } from "../lib/theme";
 import { cn } from "../lib/utils";
 import { COLOR_SCHEMES, type ColorScheme } from "../lib/colors";
-import { BACKGROUNDS } from "../components/backgrounds";
+import { TIMER_STYLES } from "../components/timer";
+import { TimerStyleThumb } from "../components/timer/Thumb";
 import { play, SOUNDS, stop, usePlayingSound, type Sound } from "../lib/sounds";
 import { TrayPreview } from "../components/TrayPreview";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -120,12 +121,14 @@ function OptionCard({
   preview,
   label,
   desc,
+  tall,
 }: {
   active: boolean;
   onClick: () => void;
   preview?: ReactNode;
   label: string;
   desc?: string;
+  tall?: boolean;
 }) {
   return (
     <button
@@ -142,7 +145,12 @@ function OptionCard({
       )}
     >
       {preview && (
-        <div className="flex h-10 items-center justify-center overflow-hidden rounded-lg bg-muted">
+        <div
+          className={cn(
+            "flex items-center justify-center overflow-hidden rounded-lg bg-muted",
+            tall ? "h-[60px]" : "h-10",
+          )}
+        >
           {preview}
         </div>
       )}
@@ -163,18 +171,6 @@ function OptionCard({
     </button>
   );
 }
-
-// Static thumbnails of each backdrop, painted from the live scheme colors.
-const BG_PREVIEW: Record<string, string> = {
-  none: "transparent",
-  aurora:
-    "radial-gradient(60% 90% at 20% 10%, color-mix(in srgb, var(--focus) 70%, transparent), transparent), radial-gradient(55% 80% at 85% 40%, color-mix(in srgb, var(--long-break) 70%, transparent), transparent), radial-gradient(70% 70% at 50% 120%, color-mix(in srgb, var(--break) 70%, transparent), transparent)",
-  orbs: "radial-gradient(circle at 20% 35%, var(--focus) 0 5px, transparent 9px), radial-gradient(circle at 70% 25%, var(--long-break) 0 4px, transparent 7px), radial-gradient(circle at 55% 70%, var(--break) 0 7px, transparent 11px), radial-gradient(circle at 88% 72%, var(--focus) 0 3px, transparent 6px)",
-  mesh: "radial-gradient(at 15% 20%, var(--focus), transparent 60%), radial-gradient(at 85% 30%, var(--long-break), transparent 60%), radial-gradient(at 60% 100%, var(--break), transparent 60%)",
-  silk: "linear-gradient(115deg, var(--long-break), color-mix(in srgb, var(--focus) 85%, white) 45%, var(--break) 75%, var(--long-break))",
-  waves:
-    "linear-gradient(transparent 22%, color-mix(in srgb, var(--focus) 80%, transparent) 30%, transparent 40%, transparent 48%, color-mix(in srgb, var(--long-break) 80%, transparent) 56%, transparent 66%, transparent 72%, color-mix(in srgb, var(--break) 80%, transparent) 80%, transparent 90%)",
-};
 
 function SchemeSwatch({ scheme }: { scheme: ColorScheme }) {
   return (
@@ -364,8 +360,8 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
             <Label>Theme</Label>
             <div className="grid grid-cols-3 gap-2.5">
               {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
@@ -380,7 +376,7 @@ export function SettingsView() {
             </div>
           </div>
           <div className="border-t border-border" />
-          <div className="space-y-2">
+          <div className="space-y-3">
             <Label>Color scheme</Label>
             <div className="grid grid-cols-3 gap-2.5">
               {(Object.keys(COLOR_SCHEMES) as ColorScheme[]).map((k) => (
@@ -396,21 +392,18 @@ export function SettingsView() {
             </div>
           </div>
           <div className="border-t border-border" />
-          <div className="space-y-2">
-            <Label>Timer background</Label>
-            <div className="grid grid-cols-3 gap-2.5">
-              {BACKGROUNDS.map((b) => (
+          <div className="space-y-3">
+            <Label>Timer style</Label>
+            <div className="grid grid-cols-4 gap-2.5">
+              {TIMER_STYLES.map((t) => (
                 <OptionCard
-                  key={b.id}
-                  active={settings.timerBackground === b.id}
-                  onClick={() => update({ timerBackground: b.id })}
-                  label={b.label}
-                  preview={
-                    <span
-                      className="h-full w-full opacity-80"
-                      style={{ background: BG_PREVIEW[b.id] ?? "transparent" }}
-                    />
-                  }
+                  key={t.id}
+                  active={settings.timerStyle === t.id}
+                  onClick={() => update({ timerStyle: t.id })}
+                  label={t.label}
+                  desc={t.desc}
+                  tall
+                  preview={<TimerStyleThumb id={t.id} />}
                 />
               ))}
             </div>
@@ -461,8 +454,8 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle>Sound</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
             <Label>
               Alert
               <span className="ml-2 text-[12px] font-normal text-muted-foreground">

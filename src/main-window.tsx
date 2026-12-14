@@ -12,9 +12,11 @@ import {
 } from "./lib/ipc";
 import { SettingsProvider, useApplyTheme, useSettings } from "./lib/settings";
 import { play } from "./lib/sounds";
-import { mmss, renderTrayIcon } from "./lib/trayIcon";
+import { renderTrayIcon } from "./lib/trayIcon";
+import { mmss } from "./lib/timer";
 import type { TimerSnapshot } from "./types";
 import { Logo } from "./components/Logo";
+import { SidebarPanels } from "./components/Sidebar";
 import { TimerView } from "./views/TimerView";
 import { SettingsView } from "./views/SettingsView";
 import { cn } from "./lib/utils";
@@ -154,7 +156,7 @@ function App() {
 
   return (
     <div className="flex h-screen bg-background/35">
-      <nav className="flex w-[172px] flex-col border-r border-border bg-card p-3">
+      <nav className="flex w-[212px] shrink-0 flex-col overflow-hidden border-r border-border bg-card p-3.5">
         <div className="flex items-center gap-2 px-2.5 pb-4 pt-1.5 text-lg font-bold tracking-tight text-foreground">
           <Logo className="h-[22px] w-[22px] text-primary" />
           Timelon
@@ -165,6 +167,7 @@ function App() {
           {navItem("stats", "Stats", BarChart3)}
           {navItem("settings", "Settings", Settings2)}
         </div>
+        <SidebarPanels showPlayer={tab !== "timer"} onOpenTimer={() => setTab("timer")} />
       </nav>
       <main className="relative flex-1 overflow-y-auto overscroll-contain p-7">
         <Suspense fallback={<div className="text-muted-foreground">Loading…</div>}>

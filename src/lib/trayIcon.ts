@@ -205,9 +205,3 @@ export async function renderTrayIcon(
   drawTrayTo(canvas, { phase, time, style, capPx: capForScale(scale), ink: "#000", canvasH: BAR_H });
   return toPng(canvas);
 }
-
-export function mmss(secs: number): string {
-  const m = Math.floor(Math.max(0, secs) / 60);
-  const s = Math.max(0, secs) % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}

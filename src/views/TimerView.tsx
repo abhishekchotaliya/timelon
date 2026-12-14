@@ -2,36 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Controls } from "../components/Controls";
-import { TimerRing } from "../components/TimerRing";
-import { BACKGROUNDS, backgroundIndex } from "../components/backgrounds";
-import {
-  onTick,
-  setConfig,
-  timerPause,
-  timerReset,
-  timerSkip,
-  timerSnapshot,
-  timerStart,
-} from "../lib/ipc";
+import { TIMER_STYLES, timerStyleIndex } from "../components/timer";
+import { setConfig, timerPause, timerReset, timerSkip, timerStart } from "../lib/ipc";
 import { toTimerConfig, useSettings } from "../lib/settings";
-import type { TimerSnapshot } from "../types";
+import { useTimerSnapshot } from "../lib/timer";
 
 export function TimerView() {
   const { settings, loaded, update } = useSettings();
-  const [snap, setSnap] = useState<TimerSnapshot | null>(null);
+  // Follows the engine via tick events (emitted at phase boundaries too). The
+  // alert sound is played at the app root so it works on any tab.
+  const [snap, setSnap] = useTimerSnapshot();
   const [labelShown, setLabelShown] = useState(false);
   const labelTimer = useRef<number>();
 
-  // Hydrate + subscribe to tick events (the alert sound is handled at the app
-  // root so it plays on any tab). Ticks are emitted at phase boundaries too.
-  useEffect(() => {
-    timerSnapshot().then(setSnap).catch(() => {});
-    const unticks = onTick(setSnap);
-    return () => {
-      unticks.then((f) => f());
-      window.clearTimeout(labelTimer.current);
-    };
-  }, []);
+  useEffect(() => () => window.clearTimeout(labelTimer.current), []);
 
   // Push timer config to the engine whenever settings load/change.
   useEffect(() => {
@@ -51,7 +35,7 @@ export function TimerView() {
   const reset = () => timerReset().then(setSnap).catch(() => {});
   const skip = () => timerSkip().then(setSnap).catch(() => {});
 
-  // Keyboard: Space start/pause, R reset, S skip, ←/→ change background.
+  // Keyboard: Space start/pause, R reset, S skip, ←/→ change timer style.
   const keysRef = useRef({ snap, start, pause, reset, skip, cycle: (_: 1 | -1) => {} });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -75,17 +59,17 @@ export function TimerView() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Cycle the animated background; wraps around and persists to settings.
-  // The name flashes briefly so the change is legible without hovering.
-  const cycleBg = (dir: 1 | -1) => {
-    const cur = backgroundIndex(settings.timerBackground);
-    const next = (cur + dir + BACKGROUNDS.length) % BACKGROUNDS.length;
-    update({ timerBackground: BACKGROUNDS[next].id });
+  // Cycle the timer face; wraps around and persists to settings. The name
+  // flashes briefly so the change is legible without hovering.
+  const cycleStyle = (dir: 1 | -1) => {
+    const cur = timerStyleIndex(settings.timerStyle);
+    const next = (cur + dir + TIMER_STYLES.length) % TIMER_STYLES.length;
+    update({ timerStyle: TIMER_STYLES[next].id });
     setLabelShown(true);
     window.clearTimeout(labelTimer.current);
     labelTimer.current = window.setTimeout(() => setLabelShown(false), 1400);
   };
-  keysRef.current = { snap, start, pause, reset, skip, cycle: cycleBg };
+  keysRef.current = { snap, start, pause, reset, skip, cycle: cycleStyle };
 
   if (!snap)
     return (
@@ -94,46 +78,42 @@ export function TimerView() {
       </div>
     );
 
-  const bg = BACKGROUNDS[backgroundIndex(settings.timerBackground)];
+  const style = TIMER_STYLES[timerStyleIndex(settings.timerStyle)];
+  const Face = style.Face;
 
   return (
     <div
-      className="timer-stage flex h-full flex-col items-center justify-center gap-6"
+      className="timer-stage phase-tinted flex h-full flex-col items-center justify-center gap-6"
       data-phase={snap.phase}
       data-running={snap.running}
     >
-      <div key={bg.id} className="bg-swap">
-        {bg.render({ phase: snap.phase, running: snap.running })}
-      </div>
-
-      {/* Background switcher — arrows sit at the pane edges, label centered. */}
+      {/* Style switcher — arrows sit at the pane edges, name centered below. */}
       <button
         type="button"
-        aria-label="Previous background"
-        className="bg-arrow left-2"
-        onClick={() => cycleBg(-1)}
+        aria-label="Previous timer style"
+        className="style-arrow left-2"
+        onClick={() => cycleStyle(-1)}
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
       <button
         type="button"
-        aria-label="Next background"
-        className="bg-arrow right-2"
-        onClick={() => cycleBg(1)}
+        aria-label="Next timer style"
+        className="style-arrow right-2"
+        onClick={() => cycleStyle(1)}
       >
         <ChevronRight className="h-5 w-5" />
       </button>
 
-      {/* Readability scrim behind the timer for the busier shader fields. */}
-      {bg.heavy && <div className="timer-scrim" />}
-
       <div className="relative z-10 flex flex-col items-center gap-7">
-        <TimerRing
-          phase={snap.phase}
-          running={snap.running}
-          remainingSecs={snap.remainingSecs}
-          plannedSecs={snap.plannedSecs}
-        />
+        <div key={style.id} className="face-swap">
+          <Face
+            phase={snap.phase}
+            running={snap.running}
+            remainingSecs={snap.remainingSecs}
+            plannedSecs={snap.plannedSecs}
+          />
+        </div>
         <Controls
           running={snap.running}
           onStart={start}
@@ -143,8 +123,8 @@ export function TimerView() {
         />
       </div>
 
-      <span className="bg-name" data-show={labelShown} aria-live="polite">
-        {bg.label}
+      <span className="style-name" data-show={labelShown} aria-live="polite">
+        {style.label}
       </span>
     </div>
   );
